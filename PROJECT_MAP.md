@@ -1,0 +1,152 @@
+# Карта проекта TesseraDesk
+
+Актуально для **v1.9.0** (`d:\Yarik\Antigravity projects\flowdesk`).
+Настольный пакет утилит для Windows на **Electron + React + TypeScript + Vite**: продуктивность, математика и наука, захват/редактирование скриншотов, автоматизация ввода, AI-обработка текста (Gemini) и песочница плагинов.
+
+---
+
+## 1. Стек и ключевые зависимости
+
+- **Оболочка**: Electron `^41.1.1`, автообновление через `electron-updater` (`6.8.11`).
+- **UI**: React `19.2.4`, TypeScript `~5.9.3`, Lucide Icons (`lucide-react`), CSS-токены (`src/index.css`).
+- **Сборка и тесты**: Vite `8.0.1` (`vite-plugin-electron`), Vitest `5.0.1` (`jsdom`), Testing Library, ESLint `9.39.4`.
+- **Математика и наука**: `mathjs` (`15.2.0`), `nerdamer` (`1.1.13`), `katex` (`0.18.7`).
+- **Графика и OCR**: `fabric` (`7.4.0`), `tesseract.js` (`7.0.0`).
+- **Автоматизация и прочее**: `robotjs` (`0.9.1`), `@google/genai` (`^2.19.0`), `adm-zip` (`0.6.1`), `countries-and-timezones` (`^3.9.0`).
+
+---
+
+## 2. Структура проекта
+
+```text
+flowdesk/
+├── electron/                        # Основной процесс Electron и preload-мост
+│   ├── main.ts                      # Точка входа Electron: single-instance lock, протоколы media:// и plugin://, инициализация модулей
+│   ├── preload.ts                   # contextBridge (window.electronAPI) — единый безопасный мост renderer <-> main
+│   ├── i18n.ts                      # Локализация основного процесса (en/ru) и функция et() для трея, диалогов, уведомлений и ошибок
+│   └── modules/
+│       ├── state.ts                 # Разделяемое состояние окон (mainWindow, toolWindows, previewWindows, notifDataMap, typerState)
+│       ├── windowManager.ts         # Создание главного окна (backgroundThrottling: false), откреплённых окон (openToolWin), ресайз/мини-режим
+│       ├── screenshotManager.ts     # Захват экрана, область выделения (#/screenshot-select), предпросмотр (#/preview, minSize 500×320), передача в ImageEditor
+│       ├── systemHandlers.ts        # Системный трей, диалоги select-file/select-folder, kill-port, буфер обмена/Paint, уведомления, автозапуск, версия из package.json
+│       ├── updater.ts               # Проверка/загрузка/установка обновлений через electron-updater
+│       ├── humanTyper.ts            # Фоновый ввод текста через robotjs (WPM, паузы, опечатки, enterMode, рассылка состояния в окна)
+│       ├── autoclicker.ts           # Автокликер мыши/клавиатуры через robotjs и глобальные хоткеи
+│       ├── superHumanizer.ts        # IPC analyze-text / humanize-text: цепочка моделей Gemini, таймауты (AbortController), классификация ошибок
+│       ├── pluginManager.ts         # Работа с <userData>/plugins: get-plugins, install-plugin (RSA-проверка zip), uninstall-plugin, read-plugin-file
+│       └── pathGuards.ts            # Проверки путей и безопасности: plugin:// (isInside, mime), allowed-media.json для media://, zip/upload-валидация
+├── src/
+│   ├── main.tsx                     # Точка входа React (SettingsProvider, ModalProvider, App)
+│   ├── App.tsx                      # Маршрутизатор по hash, шапка окна, компактный/мини-режим, постоянные вкладки + CommandPalette (Ctrl+K) + React.lazy DLC
+│   ├── index.css                    # 9 стилей оформления, токены светлой/тёмной/мягкой тем, --bg-modal, --status-info, --on-accent, :focus-visible, .selectable и prefers-reduced-motion
+│   ├── config/
+│   │   └── toolsRegistry.ts         # Реестр всех инструментов (id, ключи локализации, defaultSize, minSize, isUtility)
+│   ├── contexts/
+│   │   ├── SettingsContext.tsx      # Состояние настроек, применение CSS-тем/--on-accent, раздельные useEffect синхронизации с Electron (в т.ч. set-language)
+│   │   └── ModalContext.tsx         # Кастомные модальные окна (alert/confirm) вместо системных
+│   ├── hooks/
+│   │   └── useWindowSize.ts         # Брейкпоинты размера окна (isXs/isSm и т.д.) для адаптивной вёрстки
+│   ├── i18n/
+│   │   └── texts.ts                 # Словарь переводов en/ru и функция t(lang, key)
+│   ├── types/
+│   │   └── global.d.ts              # Типы ElectronAPI и глобальных интерфейсов
+│   ├── utils/                       # Чистая бизнес-логика (покрыта unit-тестами без DOM/Electron)
+│   │   ├── backup.ts                # Экспорт/импорт резервных копий (v2, фильтрация секретов, откат при квоте)
+│   │   ├── calcHelpers.ts           # Безопасное вычисление выражений mathjs (DEG/RAD, DoS-ограничения, форматирование разрядов и каретки)
+│   │   ├── clocks.ts                # Логика таймеров/секундомера по timestamp (clock-accurate)
+│   │   ├── pluginUrl.ts             # Построение и экранирование URL для plugin://
+│   │   ├── reminderStore.ts         # Чтение/валидация напоминаний и лимит до 5 окон уведомлений
+│   │   ├── route.ts                 # Точный разбор location.hash (parseRoute, isPreviewRoute, getPluginIdFromRoute)
+│   │   ├── sanitizeHtml.ts          # Очистка HTML заметок по белому списку тегов и атрибутов (защита от XSS)
+│   │   ├── saveFile.ts              # Помощник сохранения файлов
+│   │   ├── sounds.ts                # Офлайн-синтез сигналов через Web Audio API + fallback для пользовательских аудиофайлов
+│   │   ├── storage.ts               # Потокобезопасное чтение/запись и валидация localStorage (StrictMode + кросс-оконная синхронизация)
+│   │   └── whatsNew.ts              # Текущая версия CURRENT_VERSION ('1.9.0') и логика показа окна обновлений
+│   └── components/
+│       ├── Stopwatch.tsx, MiniTimer.tsx, Calculator.tsx, Tasks.tsx, Notes.tsx, Reminders.tsx, ReminderScheduler.tsx
+│       ├── CommandPalette.tsx, Sidebar.tsx, Library.tsx, Onboarding.tsx, NotificationPopup.tsx, SplashAnimation.tsx, UpdateNotification.tsx, WhatsNewModal.tsx, InfoButton.tsx, DonateModal.tsx, ToolWindowShell.tsx
+│       ├── ScreenshotSelect.tsx, ScreenshotPreview.tsx, ImageEditor.tsx (v1.1.0: Crop, PNG/JPG/WEBP)
+│       ├── ui/                      # Переиспользуемые UI-компоненты: DatePicker.tsx, Dropdown.tsx
+│       ├── Settings.tsx             # Контейнер настроек + tabs: SettingsToolsTab, SettingsInterfaceTab, SettingsHotkeysTab, SettingsSoundTab, SettingsDLCTab, SettingsDataTab, SettingsAboutTab
+│       └── dlc/                     # Лениво загружаемые (React.lazy) модули: Graphs, Integrals, Converter, PeriodicTable, Formulas, WorldClock, Numismatics, DevTools, AutoClicker, HumanTyper, SuperHumanizer, CreatorStudio, PluginShell
+├── build/ & public/                 # Иконки приложения (build/icon.ico, build/icon.png, public/icon.png, public/favicon.svg)
+├── tests/                           # 39 тестовых файлов Vitest (485 тестов: unit + component + i18n/CSS audit)
+├── docs/                            # QA_PLAN.md и HANDOFF_FOR_ANTIGRAVITY.md
+├── .github/workflows/ci.yml         # CI на windows-latest (Node 22): tsc, test, build, lint
+└── vite.config.ts                   # Конфигурация Vite + React + Electron (manualChunks: vendor-react/ui/math/fabric, preload как CJS)
+```
+
+---
+
+## 3. Архитектура окон и маршрутизация (`src/App.tsx` + `src/utils/route.ts`)
+
+Все окна загружают один и тот же `index.html`, но различаются по `location.hash` (разбирается строго через `parseRoute(hash)` — без `.includes()`, чтобы id вида `plugin-com.me.calc` не конфликтовал со встроенными инструментами):
+
+| Маршрут (`hash`) | Назначение | Ключевые особенности |
+| --- | --- | --- |
+| `""` или `"#/"` | Главное окно | `backgroundThrottling: false`. Постоянно смонтированы: `ReminderScheduler`, `Calculator`, `Stopwatch`, `MiniTimer` (не размонтируются при смене вкладок и в компактном режиме). Тяжёлые DLC/редактор загружаются через `React.lazy`. |
+| `"#/notification"` | Всплывающее окно напоминания | `NotificationPopup` запрашивает данные через `requestNotificationData()`. |
+| `"#/screenshot-select"` | Оверлей выделения области | `ScreenshotSelect` получает фон экрана через `onScreenshotData` / `requestScreenshotData()`. |
+| `"#/preview"` / `"#/screenshot-preview"` | Предпросмотр скриншота | `ScreenshotPreview`: быстрая обрезка/заметки перед копированием или открытием в редакторе. |
+| `"#/image-editor"` | Полноэкранный редактор на `fabric` | Максимизированное окно `ImageEditor`, `transparent: false`. |
+| `"#/library"`, `"#/<toolId>"` | Откреплённое окно инструмента | Оборачивается в `ToolWindowShell`, размеры берутся из `TOOLS_REGISTRY`. |
+| `"#/plugin-<id>"` | Окно стороннего плагина | `PluginShell` рендерит песочницу `<iframe sandbox="allow-scripts">` с CSP. |
+
+---
+
+## 4. Безопасность и пользовательские протоколы
+
+1. **`plugin://`** ([electron/main.ts](file:///d:/Yarik/Antigravity%20projects/flowdesk/electron/main.ts), [pluginManager.ts](file:///d:/Yarik/Antigravity%20projects/flowdesk/electron/modules/pluginManager.ts), [PluginShell.tsx](file:///d:/Yarik/Antigravity%20projects/flowdesk/src/components/dlc/PluginShell.tsx)):
+   - `get-plugins` проверяет `manifest.main` через `isSafePluginSubpath` и `fs.existsSync`, отбрасывая пути с `..`.
+   - Обработчик протокола делает `realpath`-проверку (`isInside(pluginsRoot, realFile)`), разрешает только белый список MIME-типов (`getPluginMime`) и ставит `X-Content-Type-Options: nosniff`.
+   - HTML-загрузчик в `PluginShell` включает `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' plugin:; style-src 'unsafe-inline' plugin:; img-src data: blob: plugin:; font-src data: plugin:; connect-src 'none';" />`.
+2. **`media://`** ([electron/main.ts](file:///d:/Yarik/Antigravity%20projects/flowdesk/electron/main.ts), [systemHandlers.ts](file:///d:/Yarik/Antigravity%20projects/flowdesk/electron/modules/systemHandlers.ts), [pathGuards.ts](file:///d:/Yarik/Antigravity%20projects/flowdesk/electron/modules/pathGuards.ts)):
+   - При выборе своего аудиофайла через `select-file` путь записывается в белый список (`<userData>/allowed-media.json`).
+   - Протокол `media://` проверяет расширение и присутствие пути в `allowed-media.json` (`isAllowedMediaFileRequest(..., true)`), возвращая `403` на любые другие пути на диске.
+3. **XSS и защита `Notes` / `eval` ([sanitizeHtml.ts](file:///d:/Yarik/Antigravity%20projects/flowdesk/src/utils/sanitizeHtml.ts), [calcHelpers.ts](file:///d:/Yarik/Antigravity%20projects/flowdesk/src/utils/calcHelpers.ts))**:
+   - Весь HTML заметок проходит через DOMParser-санитайзер по белому списку (при загрузке, вставке, импорте `.html` и восстановлении из бэкапа).
+   - `calcHelpers.evaluateMath` блокирует выражения длиннее `200` символов, оператор `:`, факториалы `> 170!`, цепные степени и степени `> 10000` до вызова `mathjs`.
+
+---
+
+## 5. Хранение данных (`localStorage` и `userData`)
+
+Полный перечень ключей резервного копирования зафиксирован в [src/utils/backup.ts](file:///d:/Yarik/Antigravity%20projects/flowdesk/src/utils/backup.ts):
+
+- **По префиксу `tesseradesk-`**:
+  - `tesseradesk-settings` — объект настроек; поле `geminiApiKey` исключается при экспорте и сохраняется текущим при импорте бэкапа;
+  - `tesseradesk-tasks` — список задач;
+  - `tesseradesk-reminders` — список напоминаний и статус срабатывания (`notified`);
+  - `tesseradesk-note-html` — санитизированный HTML заметок;
+  - `tesseradesk-recent-colors` — палитра последних цветов заметок;
+  - `tesseradesk-graphs` — функции графика в `Graphs`;
+  - `tesseradesk-worldclock` — сохранённые часовые пояса `WorldClock`.
+- **По префиксу `converter_`**: `converter_cat`, `converter_unit1`, `converter_targetUnits` и курсы.
+- **Точные ключи**: `calc-history`, `calc-mode`, `calc-radians`, `td-snippets`, `td-snippets-expanded`, `numismatics-custom`, `numismatics-custom-presets`.
+- **Папка Electron `userData`**: `<userData>/plugins` (установленные плагины) и `<userData>/allowed-media.json` (белый список пользовательских аудиофайлов для `media://`).
+
+---
+
+## 6. Основные IPC-каналы (`electron/preload.ts`)
+
+- **Окна и режимы**: `set-always-on-top`, `window-close`, `window-minimize`, `window-maximize`, `window-toggle-maximize`, `window-hide`, `window-show`, `window-maximized`, `ensure-minimum-size`, `resize-window`, `force-resize-window`, `set-compact-mode`, `set-mini-mode`, `open-tool-window`, `expand-for-picker`, `restore-from-picker`, `relaunch-app`.
+- **Скриншоты и редактор**: `take-screenshot`, `request-screenshot-data`, `load-screenshot-data`, `cropped-screenshot`, `add-screenshot-layer`, `show-screenshot-menu`, `fast-screenshot-done`, `close-preview-window`, `open-paint`, `open-paint-with-image`.
+- **Уведомления, система и хоткеи**: `show-notification`, `request-notification-data`, `notification-data`, `select-file`, `select-folder`, `update-shortcuts`, `toggle-global-shortcuts`, `set-startup-mode`, `set-language`, `kill-port`, `open-external`, `get-app-version`.
+- **Автоматизация и AI**: `set-autoclicker-config`, `autoclicker-state-changed`, `set-human-typer-config`, `start-human-typing`, `update-human-typer-text`, `stop-human-typing`, `pause-human-typing`, `human-typer-state`, `human-typer-paused`, `update-ai-key`, `analyze-text`, `humanize-text`.
+- **Плагины и обновления**: `get-plugins`, `install-plugin`, `uninstall-plugin`, `read-plugin-file`, `verify-plugin-zip`, `send-webhook`, `check-updates`, `download-update`, `install-update`, `update-available`, `download-progress`, `update-downloaded`, `update-error`.
+
+---
+
+## 7. Команды разработки и проверки
+
+Выполняются в папке `d:\Yarik\Antigravity projects\flowdesk`:
+
+| Команда | Назначение |
+| --- | --- |
+| `npm run dev` | Запуск Vite + Electron в режиме разработки |
+| `npx tsc -b` | Проверка типов TypeScript (клиент + `electron/` + тесты) |
+| `npm test` | Запуск всех 39 тестовых файлов (485 тестов) через Vitest (`vitest run`) |
+| `npm run lint` | Проверка ESLint (`0` ошибок и `0` предупреждений) |
+| `npm run build` | Продакшн-сборка клиента (`dist/`) и основного процесса (`dist-electron/`) |
+| `npm run build:exe` | Сборка и упаковка установщика Windows через `electron-builder` |
+| `npm audit --omit=dev` | Проверка уязвимостей продакшн-зависимостей |

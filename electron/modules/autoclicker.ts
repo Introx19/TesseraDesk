@@ -3,9 +3,9 @@ import { createRequire } from 'node:module';
 import { appState } from './state';
 
 const require = createRequire(import.meta.url);
-const robot = require('robotjs');
+const robot = require('robotjs') as { mouseToggle: (down: string, button: string) => void };
 
-let autoclickerIntervalId: any = null;
+let autoclickerIntervalId: ReturnType<typeof setTimeout> | null = null;
 let autoclickerActive = false;
 let currentAutoclickerHotkey = '';
 let currentAutoclickerConfig = {
@@ -20,15 +20,24 @@ const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 function broadcastAutoclickerState(isActive: boolean) {
   try {
-    appState.mainWindow?.webContents.send('autoclicker-state-changed', isActive);
-    if (appState.toolWindows['autoclicker'] && !appState.toolWindows['autoclicker'].isDestroyed()) {
-      appState.toolWindows['autoclicker'].webContents.send('autoclicker-state-changed', isActive);
+    if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
+      appState.mainWindow.webContents.send('autoclicker-state-changed', isActive);
     }
-  } catch (e) {}
+    const sent = new Set<unknown>();
+    for (const key of ['autoclicker', 'autoClicker'] as const) {
+      const toolWin = appState.toolWindows?.[key];
+      if (toolWin && !sent.has(toolWin) && !toolWin.isDestroyed()) {
+        sent.add(toolWin);
+        toolWin.webContents.send('autoclicker-state-changed', isActive);
+      }
+    }
+  } catch {
+    // Window may already be destroyed during shutdown
+  }
 }
 
 function getAutoclickerDelay(): number {
-  let base = currentAutoclickerConfig.interval || 100;
+  let base = Math.max(1, currentAutoclickerConfig.interval ?? 100);
   if (currentAutoclickerConfig.intervalUnit === 's') base *= 1000;
   if (currentAutoclickerConfig.intervalUnit === 'm') base *= 60000;
   if (currentAutoclickerConfig.randomizeMs > 0) {
@@ -42,7 +51,7 @@ async function executeAutoclick() {
   if (!autoclickerActive) return;
   try {
     const btn = currentAutoclickerConfig.button || 'left';
-    const clickDelay = currentAutoclickerConfig.clickDelay || 10;
+    const clickDelay = Math.max(1, currentAutoclickerConfig.clickDelay ?? 10);
     robot.mouseToggle("down", btn);
     await sleep(clickDelay);
     robot.mouseToggle("up", btn);
@@ -80,22 +89,43 @@ function toggleAutoclicker() {
 }
 
 export function initAutoclicker() {
-  ipcMain.on('set-autoclicker-config', (event, hotkey, interval, intervalUnit, button, randomizeMs, clickDelay) => {
-    currentAutoclickerConfig = { interval, intervalUnit, button, randomizeMs, clickDelay };
-    if (hotkey !== currentAutoclickerHotkey) {
-      if (currentAutoclickerHotkey) {
-        try { globalShortcut.unregister(currentAutoclickerHotkey); } catch (e) {}
-      }
-      currentAutoclickerHotkey = hotkey;
-      if (hotkey) {
-        try {
-          globalShortcut.register(hotkey, () => {
-            toggleAutoclicker();
-          });
-        } catch (err) {
-          console.error('Failed to register autoclicker shortcut:', err);
+  ipcMain.on(
+    'set-autoclicker-config',
+    (
+      _event,
+      hotkey: string,
+      interval: number,
+      intervalUnit: 'ms' | 's' | 'm',
+      button: 'left' | 'right' | 'middle',
+      randomizeMs: number,
+      clickDelay: number
+    ) => {
+      currentAutoclickerConfig = {
+        interval: Number.isFinite(interval) ? Math.max(1, Math.round(interval)) : 100,
+        intervalUnit: intervalUnit === 's' || intervalUnit === 'm' ? intervalUnit : 'ms',
+        button: button === 'right' || button === 'middle' ? button : 'left',
+        randomizeMs: Number.isFinite(randomizeMs) ? Math.max(0, Math.round(randomizeMs)) : 0,
+        clickDelay: Number.isFinite(clickDelay) ? Math.max(1, Math.min(200, Math.round(clickDelay))) : 10,
+      };
+      if (hotkey !== currentAutoclickerHotkey) {
+        if (currentAutoclickerHotkey) {
+          try {
+            globalShortcut.unregister(currentAutoclickerHotkey);
+          } catch {
+            // Ignore if hotkey was already unregistered or invalid
+          }
+        }
+        currentAutoclickerHotkey = hotkey;
+        if (hotkey) {
+          try {
+            globalShortcut.register(hotkey, () => {
+              toggleAutoclicker();
+            });
+          } catch (err) {
+            console.error('Failed to register autoclicker shortcut:', err);
+          }
         }
       }
     }
-  });
+  );
 }

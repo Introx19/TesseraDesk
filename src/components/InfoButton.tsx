@@ -1,5 +1,7 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import { Info } from 'lucide-react';
+import { useSettings } from '../contexts/SettingsContext';
+import { t, type Lang } from '../i18n/texts';
 
 interface InfoButtonProps {
   text: string;
@@ -7,25 +9,23 @@ interface InfoButtonProps {
 }
 
 export default function InfoButton({ text, align = 'auto' }: InfoButtonProps) {
+  const { language } = useSettings();
   const [show, setShow] = useState(false);
-  const [position, setPosition] = useState<'left' | 'right'>('left');
+  const [autoPosition, setAutoPosition] = useState<'left' | 'right'>('left');
   const btnRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    if (show && btnRef.current) {
-      if (align === 'left' || align === 'right') {
-        setPosition(align);
-      } else {
-        const rect = btnRef.current.getBoundingClientRect();
-        // If button is in the right 40% of the screen, open to the left, otherwise open to the right
-        if (rect.right > window.innerWidth * 0.6) {
-          setPosition('right');
-        } else {
-          setPosition('left');
-        }
-      }
+  const position = align === 'left' || align === 'right' ? align : autoPosition;
+
+  const handleToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    const nextShow = !show;
+    if (nextShow && align === 'auto' && btnRef.current) {
+      const rect = btnRef.current.getBoundingClientRect();
+      // If button is in the right 40% of the screen, open to the left, otherwise open to the right
+      setAutoPosition(rect.right > window.innerWidth * 0.6 ? 'right' : 'left');
     }
-  }, [show, align]);
+    setShow(nextShow);
+  };
 
   return (
     <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', marginLeft: '6px', flexShrink: 0 }}>
@@ -33,7 +33,7 @@ export default function InfoButton({ text, align = 'auto' }: InfoButtonProps) {
         ref={btnRef}
         type="button"
         className="icon-btn info-btn-highlight" 
-        onClick={(e) => { e.stopPropagation(); setShow(!show); }}
+        onClick={handleToggle}
         style={{ 
           width: '20px',
           height: '20px',
@@ -49,7 +49,8 @@ export default function InfoButton({ text, align = 'auto' }: InfoButtonProps) {
           cursor: 'pointer',
           transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
         }}
-        title="Информация"
+        title={t(language as Lang, 'infoTooltip')}
+        aria-label={t(language as Lang, 'infoTooltip')}
       >
         <Info size={16} strokeWidth={2} />
       </button>

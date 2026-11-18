@@ -2,10 +2,12 @@ import { app, ipcMain } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { isInside, isSafeFolderName, isSafePluginSubpath, validateZipEntries, findManifestEntry, isAllowedUploadUrl, validateUploadFile } from './pathGuards';
+import { et } from '../i18n';
 
 const require = createRequire(import.meta.url);
-const crypto = require('node:crypto');
-const AdmZip = require('adm-zip');
+const crypto = require('node:crypto') as typeof import('node:crypto');
+const AdmZip = require('adm-zip') as typeof import('adm-zip');
 
 const PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
 MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA184t2UezSrMDAYiwk2Hw
@@ -18,15 +20,24 @@ dQIDAQAB
 -----END PUBLIC KEY-----
 `;
 
+/** Папка установленных плагинов. Её же использует обработчик plugin:// в main.ts, чтобы отдавать файлы только оттуда. */
+export function getPluginsDir(): string {
+  return path.join(app.getPath('userData'), 'plugins');
+}
+
 export function initPluginManager() {
-  const PLUGINS_DIR = path.join(app.getPath('userData'), 'plugins');
+  const PLUGINS_DIR = getPluginsDir();
 
   if (!fs.existsSync(PLUGINS_DIR)) {
-    try { fs.mkdirSync(PLUGINS_DIR, { recursive: true }); } catch (e) {}
+    try {
+      fs.mkdirSync(PLUGINS_DIR, { recursive: true });
+    } catch (err: unknown) {
+      console.error('Failed to create plugins directory:', err);
+    }
   }
 
   ipcMain.handle('get-plugins', async () => {
-    const plugins = [];
+    const plugins: Record<string, unknown>[] = [];
     try {
       if (!fs.existsSync(PLUGINS_DIR)) return [];
       const folders = fs.readdirSync(PLUGINS_DIR, { withFileTypes: true });
@@ -39,47 +50,57 @@ export function initPluginManager() {
           if (fs.existsSync(manifestPath)) {
             try {
               const manifestData = fs.readFileSync(manifestPath, 'utf-8');
-              const manifest = JSON.parse(manifestData);
+              const manifest = JSON.parse(manifestData) as Record<string, unknown>;
               
-              const mainFile = manifest.main || 'index.js';
-              const mainFilePath = path.join(pluginPath, mainFile);
-              
-              let isVerified = false;
-              
-              if (fs.existsSync(mainFilePath)) {
-                if (manifest.signature) {
-                   try {
-                      const sigBase64 = manifest.signature;
-                      const manifestCopy = { ...manifest };
-                      delete manifestCopy.signature;
-                      
-                      const sortedKeys = Object.keys(manifestCopy).sort();
-                      const sortedManifest: any = {};
-                      for (const k of sortedKeys) sortedManifest[k] = manifestCopy[k];
-                      const manifestStr = JSON.stringify(sortedManifest);
-                      const mainContent = fs.readFileSync(mainFilePath, 'utf-8');
-                      
-                      const payload = manifestStr + mainContent;
-                      
-                      const verify = crypto.createVerify('SHA256');
-                      verify.update(payload, 'utf8');
-                      verify.end();
-                      
-                      isVerified = verify.verify(PUBLIC_KEY, Buffer.from(sigBase64, 'base64'));
-                   } catch (e) {
-                      console.error('Failed to verify plugin:', e);
-                   }
-                }
-
-                plugins.push({
-                  ...manifest,
-                  folderName: folder.name,
-                  absolutePath: pluginPath,
-                  mainPath: mainFilePath,
-                  hasCss: fs.existsSync(path.join(pluginPath, 'style.css')),
-                  isVerified
-                });
+              if (manifest.main != null && typeof manifest.main !== 'string') {
+                console.warn(`Skipping plugin ${folder.name}: invalid manifest.main type`);
+                continue;
               }
+              const mainFile = typeof manifest.main === 'string' ? manifest.main : 'index.js';
+              if (!isSafePluginSubpath(pluginPath, mainFile)) {
+                console.warn(`Skipping plugin ${folder.name}: unsafe manifest.main path "${mainFile}"`);
+                continue;
+              }
+              const mainFilePath = path.resolve(pluginPath, mainFile);
+
+              if (!fs.existsSync(mainFilePath)) {
+                console.warn(`Skipping plugin ${folder.name}: main file not found "${mainFile}"`);
+                continue;
+              }
+
+              let isVerified = false;
+              if (typeof manifest.signature === 'string') {
+                try {
+                  const sigBase64 = manifest.signature;
+                  const manifestCopy = { ...manifest };
+                  delete manifestCopy.signature;
+
+                  const sortedKeys = Object.keys(manifestCopy).sort();
+                  const sortedManifest: Record<string, unknown> = {};
+                  for (const k of sortedKeys) sortedManifest[k] = manifestCopy[k];
+                  const manifestStr = JSON.stringify(sortedManifest);
+                  const mainContent = fs.readFileSync(mainFilePath, 'utf-8');
+
+                  const payload = manifestStr + mainContent;
+
+                  const verify = crypto.createVerify('SHA256');
+                  verify.update(payload, 'utf8');
+                  verify.end();
+
+                  isVerified = verify.verify(PUBLIC_KEY, Buffer.from(sigBase64, 'base64'));
+                } catch (e) {
+                  console.error('Failed to verify plugin:', e);
+                }
+              }
+
+              plugins.push({
+                ...manifest,
+                folderName: folder.name,
+                absolutePath: pluginPath,
+                mainPath: mainFilePath,
+                hasCss: fs.existsSync(path.join(pluginPath, 'style.css')),
+                isVerified
+              });
             } catch (err) {
               console.error(`Failed to parse manifest for plugin ${folder.name}:`, err);
             }
@@ -92,7 +113,7 @@ export function initPluginManager() {
     return plugins;
   });
 
-  ipcMain.handle('install-plugin', async (event, zipPath) => {
+  ipcMain.handle('install-plugin', async (_event, zipPath: string) => {
     try {
       if (!fs.existsSync(PLUGINS_DIR)) {
         fs.mkdirSync(PLUGINS_DIR, { recursive: true });
@@ -101,9 +122,9 @@ export function initPluginManager() {
       const zipEntries = zip.getEntries();
       
       let rootFolder = '';
-      const manifestEntry = zipEntries.find((entry: any) => entry.entryName.endsWith('manifest.json'));
+      const manifestEntry = findManifestEntry(zipEntries);
       if (!manifestEntry) {
-        throw new Error('manifest.json не найден в архиве (manifest.json not found in the ZIP archive)');
+        throw new Error(et('manifestNotFoundZip'));
       }
       
       if (manifestEntry.entryName !== 'manifest.json') {
@@ -113,6 +134,10 @@ export function initPluginManager() {
       const pluginFolderName = 'plugin_' + Date.now();
       const extractPath = path.join(PLUGINS_DIR, pluginFolderName);
       
+      // Защита от Zip Slip (записи вида ../../x) и от «бомб»: проверяем архив до распаковки
+      const zipCheck = validateZipEntries(zipEntries, extractPath);
+      if (!zipCheck.ok) throw new Error(zipCheck.error);
+
       zip.extractAllTo(extractPath, true);
       
       if (rootFolder) {
@@ -127,26 +152,31 @@ export function initPluginManager() {
       }
       
       return { success: true };
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Install plugin error:', err);
-      return { success: false, error: err.message || 'Unknown error during installation' };
+      const message = err instanceof Error ? err.message : 'Unknown error during installation';
+      return { success: false, error: message };
     }
   });
 
-  ipcMain.handle('uninstall-plugin', async (event, folderName) => {
+  ipcMain.handle('uninstall-plugin', async (_event, folderName: string) => {
     try {
+      // folderName приходит из окна приложения: принимаем только простое имя папки внутри папки плагинов
+      // (иначе «..» позволило бы удалить вышестоящую папку)
+      if (!isSafeFolderName(folderName)) return { success: false, error: 'Invalid plugin folder name' };
       const pluginPath = path.join(PLUGINS_DIR, folderName);
+      if (!isInside(PLUGINS_DIR, pluginPath)) return { success: false, error: 'Invalid plugin folder name' };
       if (fs.existsSync(pluginPath)) {
         fs.rmSync(pluginPath, { recursive: true, force: true });
         return { success: true };
       }
       return { success: false, error: 'Plugin folder not found' };
-    } catch (err: any) {
-      return { success: false, error: err.message };
+    } catch (err: unknown) {
+      return { success: false, error: err instanceof Error ? err.message : String(err) };
     }
   });
 
-  ipcMain.handle('read-plugin-file', async (event, pluginId, filePath) => {
+  ipcMain.handle('read-plugin-file', async (_event, pluginId: string, filePath: string) => {
     try {
       if (!fs.existsSync(PLUGINS_DIR)) return null;
       const folders = fs.readdirSync(PLUGINS_DIR, { withFileTypes: true });
@@ -155,9 +185,10 @@ export function initPluginManager() {
           const pluginPath = path.join(PLUGINS_DIR, folder.name);
           const manifestPath = path.join(pluginPath, 'manifest.json');
           if (fs.existsSync(manifestPath)) {
-            const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+            const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8')) as Record<string, unknown>;
             if (manifest.id === pluginId) {
-              const targetPath = path.join(pluginPath, filePath);
+              const targetPath = path.join(pluginPath, String(filePath));
+              if (!isInside(pluginPath, targetPath)) return null; // нельзя читать файлы вне папки плагина
               if (fs.existsSync(targetPath)) {
                 return fs.readFileSync(targetPath, 'utf-8');
               }
@@ -166,32 +197,44 @@ export function initPluginManager() {
         }
       }
       return null;
-    } catch (e) {
+    } catch {
       return null;
     }
   });
 
-  ipcMain.handle('verify-plugin-zip', async (event, zipPath) => {
+  ipcMain.handle('verify-plugin-zip', async (_event, zipPath: string) => {
     try {
       const zip = new AdmZip(zipPath);
       const zipEntries = zip.getEntries();
-      const manifestEntry = zipEntries.find((entry: any) => entry.entryName.endsWith('manifest.json'));
+      const manifestEntry = findManifestEntry(zipEntries);
       if (!manifestEntry) {
-        return { valid: false, error: 'В выбранном ZIP-архиве отсутствует файл manifest.json. Это не плагин TesseraDesk!' };
+        return { valid: false, error: et('verifyNoManifest') };
       }
       return { valid: true };
-    } catch (err: any) {
-      return { valid: false, error: 'Ошибка при чтении ZIP-архива: ' + err.message };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      return { valid: false, error: et('verifyZipReadError', { error: message }) };
     }
   });
 
-  ipcMain.handle('send-webhook', async (event, url, filePath, message) => {
+  ipcMain.handle('send-webhook', async (_event, url: string, filePath: string, message?: string) => {
     try {
+      // Окно приложения не должно уметь отправить произвольный файл на произвольный адрес:
+      // только ZIP-архив и только на наш бэкенд (список адресов в pathGuards.ts)
+      if (!isAllowedUploadUrl(url)) return { success: false, error: 'Upload URL is not allowed' };
+      const stat = fs.statSync(filePath);
+      if (!stat.isFile()) return { success: false, error: 'Not a file' };
+      const head = Buffer.alloc(4);
+      const fd = fs.openSync(filePath, 'r');
+      try { fs.readSync(fd, head, 0, 4, 0); } finally { fs.closeSync(fd); }
+      const uploadCheck = validateUploadFile(filePath, stat.size, head);
+      if (!uploadCheck.ok) return { success: false, error: uploadCheck.error };
+
       const fileData = fs.readFileSync(filePath);
       const blob = new Blob([fileData], { type: 'application/zip' });
       const formData = new FormData();
       formData.append('file', blob, path.basename(filePath));
-      formData.append('content', message ? `Контакт/Сообщение: ${message}` : 'Новый плагин на проверку!');
+      formData.append('content', message ? `${et('webhookContactPrefix')} ${message}` : et('webhookNewPlugin'));
       
       const res = await fetch(url, {
         method: 'POST',
@@ -199,9 +242,9 @@ export function initPluginManager() {
       });
       
       return { success: res.ok, status: res.status, text: await res.text() };
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Webhook error:', err);
-      return { success: false, error: err.message };
+      return { success: false, error: err instanceof Error ? err.message : String(err) };
     }
   });
 }

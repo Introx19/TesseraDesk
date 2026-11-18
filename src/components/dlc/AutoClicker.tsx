@@ -1,29 +1,36 @@
 import InfoButton from '../InfoButton';
 import React, { useState, useEffect } from 'react';
 import { useSettings } from '../../contexts/SettingsContext';
-import { translations } from '../../i18n/texts';
-import { MousePointerClick } from 'lucide-react';
+import { useWindowSize } from '../../hooks/useWindowSize';
+import { t, type Lang } from '../../i18n/texts';
+import { MousePointerClick, Zap, Keyboard, Mouse, X } from 'lucide-react';
 
-type Lang = 'en' | 'ru';
-const t = (lang: Lang, key: keyof typeof translations['en']) => translations[lang][key] || translations['en'][key];
+const DELAY_PRESETS: ReadonlyArray<{ value: number; unit: 'ms' | 's'; label: string }> = [
+  { value: 10, unit: 'ms', label: '10 ms' },
+  { value: 50, unit: 'ms', label: '50 ms' },
+  { value: 100, unit: 'ms', label: '100 ms' },
+  { value: 500, unit: 'ms', label: '500 ms' },
+  { value: 1, unit: 's', label: '1 s' },
+];
 
 export default function AutoClicker() {
-  const { 
+  const {
     language,
-    autoclickerHotkey, 
-    autoclickerInterval, 
+    autoclickerHotkey,
+    autoclickerInterval,
     autoclickerIntervalUnit,
-    autoclickerButton, 
+    autoclickerButton,
     autoclickerRandomize,
     autoclickerClickDelay,
-    updateSettings 
+    updateSettings
   } = useSettings();
-  
+  const lang = language as Lang;
+  const { isSm } = useWindowSize();
+
   const [isActive, setIsActive] = useState(false);
   const [localHotkey, setLocalHotkey] = useState(autoclickerHotkey);
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [editingInterval, setEditingInterval] = useState<string | null>(null);
 
-  // Update local input if context changes from another place
   useEffect(() => {
     setLocalHotkey(autoclickerHotkey);
   }, [autoclickerHotkey]);
@@ -43,7 +50,10 @@ export default function AutoClicker() {
 
   useEffect(() => {
     if (window.electronAPI?.setAutoclickerConfig) {
-      window.electronAPI.setAutoclickerConfig(autoclickerHotkey, autoclickerInterval, autoclickerIntervalUnit, autoclickerButton, autoclickerRandomize, autoclickerClickDelay);
+      const safeInterval = Number.isFinite(autoclickerInterval) ? Math.max(1, Math.round(autoclickerInterval)) : 100;
+      const safeRandomize = Number.isFinite(autoclickerRandomize) ? Math.max(0, Math.min(200, Math.round(autoclickerRandomize))) : 0;
+      const safeClickDelay = Number.isFinite(autoclickerClickDelay) ? Math.max(1, Math.min(200, Math.round(autoclickerClickDelay))) : 10;
+      window.electronAPI.setAutoclickerConfig(autoclickerHotkey, safeInterval, autoclickerIntervalUnit, autoclickerButton, safeRandomize, safeClickDelay);
     }
   }, [autoclickerHotkey, autoclickerInterval, autoclickerIntervalUnit, autoclickerButton, autoclickerRandomize, autoclickerClickDelay]);
 
@@ -54,290 +64,426 @@ export default function AutoClicker() {
     if (e.altKey) keys.push('Alt');
     if (e.shiftKey) keys.push('Shift');
     if (e.metaKey && !e.ctrlKey) keys.push('CommandOrControl');
-    
+
     if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
-    
-    // Clear shortcut if Backspace/Delete pressed without modifiers
+
     if ((e.key === 'Backspace' || e.key === 'Delete') && keys.length === 0) {
       setLocalHotkey('');
       updateSettings({ autoclickerHotkey: '' });
       return;
     }
-    
+
     const pressedKey = e.key.length === 1 ? e.key.toUpperCase() : e.key;
     keys.push(pressedKey);
-    
+
     const newShortcut = keys.join('+');
     setLocalHotkey(newShortcut);
     updateSettings({ autoclickerHotkey: newShortcut });
   };
 
+  const intervalMs =
+    autoclickerIntervalUnit === 'm'
+      ? autoclickerInterval * 60_000
+      : autoclickerIntervalUnit === 's'
+        ? autoclickerInterval * 1000
+        : autoclickerInterval;
+  const totalCycleMs = Math.max(1, intervalMs + (autoclickerClickDelay ?? 10));
+  const estimatedCps = 1000 / totalCycleMs;
+  const cpsFormatted = estimatedCps >= 10 ? estimatedCps.toFixed(1) : estimatedCps.toFixed(2);
+
   return (
     <div className="tool-container">
       <div className="tool-header" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <MousePointerClick size={20} />
-        <span className="tool-title">{t(language as Lang, 'autoclicker')}</span>
-        <InfoButton text={language === 'ru' ? 'Автоматический высокоскоростной кликер с настройкой задержки и рандомизации.' : 'Automated high-speed clicker with customizable intervals and random variance.'} />
-        
+        <MousePointerClick size={20} style={{ color: 'var(--accent)' }} />
+        <span className="tool-title">{t(lang, 'autoclicker')}</span>
+        <InfoButton text={t(lang, 'acInfo')} />
       </div>
 
-      <div className="tool-content" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-        
-        {/* Status Card */}
+      <div className="tool-content" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px', overflowY: 'auto' }}>
+
+        {/* Status Hero Card */}
         <div style={{
-          padding: '24px',
+          padding: '20px 24px',
           borderRadius: '16px',
-          background: isActive ? 'var(--accent-color)' : 'var(--bg-card)',
-          color: isActive ? '#fff' : 'var(--text-color)',
-          textAlign: 'center',
-          transition: 'all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)',
-          boxShadow: isActive ? '0 10px 30px -10px var(--accent-glow)' : '0 4px 15px rgba(0,0,0,0.05)',
-          border: isActive ? '1px solid transparent' : '1px solid var(--glass-border)',
+          background: isActive ? 'var(--accent)' : 'var(--bg-card)',
+          color: isActive ? '#000' : 'var(--text-main)',
+          transition: 'all 0.3s ease',
+          boxShadow: isActive ? '0 10px 28px rgba(0, 0, 0, 0.25)' : '0 4px 15px rgba(0,0,0,0.08)',
+          border: isActive ? '1px solid var(--accent)' : '1px solid var(--glass-border)',
           display: 'flex',
-          flexDirection: 'column',
           alignItems: 'center',
-          gap: '8px'
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '14px'
         }}>
-          <div style={{
-            width: '10px',
-            height: '10px',
-            borderRadius: '50%',
-            background: isActive ? '#fff' : 'var(--text-muted)',
-            boxShadow: isActive ? '0 0 10px #fff' : 'none',
-            transition: 'all 0.3s ease',
-            marginBottom: '4px'
-          }} />
-          <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 600, letterSpacing: '0.5px' }}>
-            {isActive ? t(language as Lang, 'clickerStatusActive') : t(language as Lang, 'clickerStatusStopped')}
-          </h2>
-          <p style={{ margin: 0, opacity: isActive ? 0.9 : 0.6, fontSize: '0.9em' }}>
-            {t(language as Lang, 'autoclickerHotkey')}: <strong style={{
-              color: isActive ? '#fff' : 'var(--accent-color)', 
-              fontWeight: 700, 
-              padding: '2px 8px', 
-              background: isActive ? 'rgba(255,255,255,0.2)' : 'var(--bg-color)', 
-              borderRadius: '6px',
-              marginLeft: '6px'
-            }}>{autoclickerHotkey || '---'}</strong>
-          </p>
-        </div>
-
-        {/* Settings Block */}
-        <div style={{
-          background: 'var(--bg-card)',
-          borderRadius: '16px',
-          padding: '20px',
-          border: '1px solid var(--glass-border)',
-          boxShadow: '0 4px 15px rgba(0,0,0,0.05)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '20px'
-        }}>
-          <div className="settings-section">
-            <label className="settings-label" style={{display: 'block', marginBottom: '8px', fontSize: '0.9em', color: 'var(--text-muted)'}}>{t(language as Lang, 'autoclickerHotkey')}</label>
-            <input
-              type="text"
-              className="settings-input custom-hotkey-input"
-              value={localHotkey}
-              readOnly
-              onKeyDown={handleShortcutChange}
-              placeholder={t(language as Lang, 'hotkeysInstructions')}
-              style={{ 
-                width: '100%', 
-                boxSizing: 'border-box', 
-                padding: '12px', 
-                borderRadius: '10px', 
-                transition: 'all 0.2s ease',
-                background: 'var(--bg-color)',
-                border: '1px solid var(--border-color)',
-                color: 'var(--text-color)',
-                outline: 'none',
-                cursor: 'pointer'
-              }}
-            />
-          </div>
-
-          <div className="settings-section">
-            <label className="settings-label" style={{display: 'flex', justifyContent: 'space-between', marginBottom: '8px', fontSize: '0.9em', color: 'var(--text-muted)'}}>
-              <span>{t(language as Lang, 'autoclickerInterval' as any) || 'Delay'}</span>
-            </label>
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <input
-                type="number"
-                min="0"
-                className="settings-input"
-                value={autoclickerInterval}
-                onChange={(e) => updateSettings({ autoclickerInterval: Math.max(0, Number(e.target.value)) })}
-                style={{ 
-                  flex: 1,
-                  boxSizing: 'border-box', 
-                  padding: '12px', 
-                  borderRadius: '10px', 
-                  background: 'var(--bg-color)',
-                  border: '1px solid var(--border-color)',
-                  color: 'var(--text-color)',
-                  outline: 'none',
-                }}
-              />
-              <div style={{
-                display: 'flex',
-                background: 'var(--bg-color)',
-                border: '1px solid var(--border-color)',
-                borderRadius: '10px',
-                overflow: 'hidden'
-              }}>
-                {(['ms', 's', 'm'] as const).map(unit => (
-                  <button
-                    key={unit}
-                    onClick={() => updateSettings({ autoclickerIntervalUnit: unit })}
-                    style={{
-                      padding: '12px 10px',
-                      background: autoclickerIntervalUnit === unit ? 'var(--accent)' : 'transparent',
-                      color: autoclickerIntervalUnit === unit ? '#fff' : 'var(--text-color)',
-                      border: 'none',
-                      outline: 'none',
-                      cursor: 'pointer',
-                      fontWeight: autoclickerIntervalUnit === unit ? 'bold' : 'normal',
-                      flex: 1,
-                      transition: 'all 0.2s'
-                    }}
-                  >
-                    {unit === 'ms' ? 'ms' : unit === 's' ? 'sec' : 'min'}
-                  </button>
-                ))}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <div style={{
+              width: '44px',
+              height: '44px',
+              borderRadius: '12px',
+              background: isActive ? 'rgba(0,0,0,0.12)' : 'var(--bg-main)',
+              border: isActive ? '1px solid rgba(0,0,0,0.18)' : '1px solid var(--glass-border)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}>
+              <MousePointerClick size={22} style={{ color: isActive ? '#000' : 'var(--accent)' }} />
+            </div>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{
+                  width: '9px',
+                  height: '9px',
+                  borderRadius: '50%',
+                  background: isActive ? '#000' : 'var(--text-muted)',
+                  display: 'inline-block',
+                  animation: isActive ? 'acPulse 1.2s infinite' : 'none'
+                }} />
+                <h2 style={{ margin: 0, fontSize: '1.25em', fontWeight: 700 }}>
+                  {isActive ? t(lang, 'clickerStatusActive') : t(lang, 'clickerStatusStopped')}
+                </h2>
+              </div>
+              <div style={{ fontSize: '0.85em', opacity: isActive ? 0.85 : 0.75, marginTop: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span>{t(lang, 'autoclickerHotkey')}:</span>
+                <kbd style={{
+                  padding: '2px 8px',
+                  borderRadius: '6px',
+                  background: isActive ? 'rgba(0,0,0,0.15)' : 'var(--bg-main)',
+                  border: isActive ? '1px solid rgba(0,0,0,0.2)' : '1px solid var(--glass-border)',
+                  color: isActive ? '#000' : 'var(--accent)',
+                  fontFamily: 'monospace',
+                  fontWeight: 700,
+                  fontSize: '0.95em'
+                }}>
+                  {autoclickerHotkey || '---'}
+                </kbd>
               </div>
             </div>
           </div>
 
-          <div className="settings-section">
-            <label className="settings-label" style={{display: 'flex', justifyContent: 'space-between', marginBottom: '8px', fontSize: '0.9em', color: 'var(--text-muted)'}}>
-              <span>{t(language as Lang, 'autoclickerRandomize' as any) || 'Randomize (ms)'}</span>
+          <div style={{
+            padding: '8px 14px',
+            borderRadius: '12px',
+            background: isActive ? 'rgba(0,0,0,0.12)' : 'var(--bg-main)',
+            border: isActive ? '1px solid rgba(0,0,0,0.15)' : '1px solid var(--glass-border)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px'
+          }}>
+            <Zap size={16} style={{ color: isActive ? '#000' : 'var(--accent)' }} />
+            <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
+              <span style={{ fontSize: '0.7em', opacity: 0.75 }}>{t(lang, 'acEstimatedCps')}</span>
+              <span style={{ fontWeight: 700, fontFamily: 'monospace', fontSize: '1.05em' }}>
+                ~{cpsFormatted} {t(lang, 'acCpsUnit')}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Grid Cards */}
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: isSm ? '1fr' : '1fr 1fr',
+          gap: '14px'
+        }}>
+          {/* Hotkey Card */}
+          <div style={{
+            background: 'var(--bg-card)',
+            borderRadius: '14px',
+            padding: '16px',
+            border: '1px solid var(--glass-border)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px'
+          }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.88em', color: 'var(--text-muted)', fontWeight: 600 }}>
+              <Keyboard size={15} style={{ color: 'var(--accent)' }} />
+              {t(lang, 'autoclickerHotkey')}
+            </label>
+            <div style={{ position: 'relative' }}>
+              <input
+                type="text"
+                className="custom-hotkey-input"
+                value={localHotkey}
+                readOnly
+                onKeyDown={handleShortcutChange}
+                placeholder={t(lang, 'hotkeysInstructions')}
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  padding: '10px 34px 10px 12px',
+                  borderRadius: '10px',
+                  background: 'var(--bg-main)',
+                  border: '1px solid var(--glass-border)',
+                  color: 'var(--text-main)',
+                  fontFamily: 'monospace',
+                  fontWeight: 600,
+                  outline: 'none',
+                  cursor: 'pointer'
+                }}
+              />
+              {localHotkey && (
+                <button
+                  type="button"
+                  onClick={() => { setLocalHotkey(''); updateSettings({ autoclickerHotkey: '' }); }}
+                  title={t(lang, 'acClearHotkey')}
+                  aria-label={t(lang, 'acClearHotkey')}
+                  style={{
+                    position: 'absolute',
+                    right: '8px',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--text-muted)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    padding: '2px'
+                  }}
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Mouse Button Segmented Card */}
+          <div style={{
+            background: 'var(--bg-card)',
+            borderRadius: '14px',
+            padding: '16px',
+            border: '1px solid var(--glass-border)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px'
+          }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.88em', color: 'var(--text-muted)', fontWeight: 600 }}>
+              <Mouse size={15} style={{ color: 'var(--accent)' }} />
+              {t(lang, 'autoclickerButton')}
+            </label>
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, 1fr)',
+              gap: '6px',
+              background: 'var(--bg-main)',
+              padding: '4px',
+              borderRadius: '10px',
+              border: '1px solid var(--glass-border)'
+            }}>
+              {(['left', 'right', 'middle'] as const).map((btn) => {
+                const active = autoclickerButton === btn;
+                const label = btn === 'left' ? t(lang, 'leftClick') : btn === 'right' ? t(lang, 'rightClick') : t(lang, 'middleClick');
+                return (
+                  <button
+                    type="button"
+                    key={btn}
+                    onClick={() => updateSettings({ autoclickerButton: btn })}
+                    style={{
+                      padding: '8px 6px',
+                      borderRadius: '7px',
+                      border: 'none',
+                      cursor: 'pointer',
+                      background: active ? 'var(--accent)' : 'transparent',
+                      color: active ? '#000' : 'var(--text-muted)',
+                      fontWeight: active ? 700 : 500,
+                      fontSize: '0.84em',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Interval & Presets Card */}
+        <div style={{
+          background: 'var(--bg-card)',
+          borderRadius: '14px',
+          padding: '16px',
+          border: '1px solid var(--glass-border)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '12px'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+            <label style={{ fontSize: '0.88em', color: 'var(--text-muted)', fontWeight: 600 }}>
+              {t(lang, 'autoclickerInterval') || 'Delay'}
+            </label>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              {DELAY_PRESETS.map((preset) => {
+                const isSelected = autoclickerInterval === preset.value && autoclickerIntervalUnit === preset.unit;
+                return (
+                  <button
+                    type="button"
+                    key={preset.label}
+                    onClick={() => {
+                      setEditingInterval(null);
+                      updateSettings({ autoclickerInterval: preset.value, autoclickerIntervalUnit: preset.unit });
+                    }}
+                    style={{
+                      padding: '3px 9px',
+                      borderRadius: '999px',
+                      border: isSelected ? '1px solid var(--accent)' : '1px solid var(--glass-border)',
+                      background: isSelected ? 'var(--accent)' : 'var(--bg-main)',
+                      color: isSelected ? '#000' : 'var(--text-muted)',
+                      fontSize: '0.76em',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            <input
+              type="number"
+              min={1}
+              aria-label={t(lang, 'autoclickerInterval') || 'Delay'}
+              className="settings-input"
+              value={editingInterval !== null ? editingInterval : autoclickerInterval}
+              onFocus={() => setEditingInterval(String(autoclickerInterval))}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setEditingInterval(raw);
+                if (raw === '') return;
+                const val = Number(raw);
+                updateSettings({ autoclickerInterval: Number.isFinite(val) ? Math.max(1, Math.round(val)) : 1 });
+              }}
+              onBlur={() => setEditingInterval(null)}
+              style={{
+                flex: '1 1 120px',
+                boxSizing: 'border-box',
+                padding: '10px 12px',
+                borderRadius: '10px',
+                background: 'var(--bg-main)',
+                border: '1px solid var(--glass-border)',
+                color: 'var(--text-main)',
+                fontFamily: 'monospace',
+                fontSize: '1.05em',
+                outline: 'none'
+              }}
+            />
+            <div style={{
+              display: 'flex',
+              background: 'var(--bg-main)',
+              border: '1px solid var(--glass-border)',
+              borderRadius: '10px',
+              overflow: 'hidden',
+              padding: '3px',
+              gap: '3px'
+            }}>
+              {(['ms', 's', 'm'] as const).map(unit => {
+                const active = autoclickerIntervalUnit === unit;
+                return (
+                  <button
+                    type="button"
+                    key={unit}
+                    onClick={() => updateSettings({ autoclickerIntervalUnit: unit })}
+                    style={{
+                      padding: '8px 14px',
+                      borderRadius: '7px',
+                      background: active ? 'var(--accent)' : 'transparent',
+                      color: active ? '#000' : 'var(--text-muted)',
+                      border: 'none',
+                      outline: 'none',
+                      cursor: 'pointer',
+                      fontWeight: active ? 700 : 500,
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    {unit === 'ms' ? t(lang, 'unitMs') : unit === 's' ? t(lang, 'unitSec') : t(lang, 'min')}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Sliders Card */}
+        <div style={{
+          background: 'var(--bg-card)',
+          borderRadius: '14px',
+          padding: '16px',
+          border: '1px solid var(--glass-border)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '16px'
+        }}>
+          <div>
+            <label style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', fontSize: '0.88em', color: 'var(--text-muted)', fontWeight: 600 }}>
+              <span>{t(lang, 'autoclickerRandomize')}</span>
               <span style={{
-                color: 'var(--accent-color)', 
-                fontWeight: 'bold', 
-                background: 'var(--bg-color)', 
-                padding: '2px 8px', 
-                borderRadius: '12px', 
-                fontSize: '0.9em'
-              }}>±{autoclickerRandomize} ms</span>
+                color: 'var(--accent)',
+                fontWeight: 700,
+                background: 'var(--bg-main)',
+                border: '1px solid var(--glass-border)',
+                padding: '2px 10px',
+                borderRadius: '999px',
+                fontFamily: 'monospace'
+              }}>±{autoclickerRandomize} {t(lang, 'unitMs')}</span>
             </label>
             <input
               type="range"
               min="0"
               max="200"
               step="5"
-              value={autoclickerRandomize || 0}
-              onChange={(e) => updateSettings({ autoclickerRandomize: Number(e.target.value) })}
-              style={{ width: '100%', accentColor: 'var(--accent-color)', height: '6px', borderRadius: '3px' }}
+              value={autoclickerRandomize ?? 0}
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                updateSettings({ autoclickerRandomize: Number.isFinite(val) ? Math.max(0, Math.min(200, Math.round(val))) : 0 });
+              }}
+              style={{ width: '100%', accentColor: 'var(--accent)', height: '6px', borderRadius: '3px', cursor: 'pointer' }}
             />
           </div>
 
-          <div className="settings-section">
-            <label className="settings-label" style={{display: 'flex', justifyContent: 'space-between', marginBottom: '8px', fontSize: '0.9em', color: 'var(--text-muted)'}}>
-              <span>{t(language as Lang, 'htClickDelay') || 'Click Delay (ms)'}</span>
+          <div>
+            <label style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', fontSize: '0.88em', color: 'var(--text-muted)', fontWeight: 600 }}>
+              <span>{t(lang, 'htClickDelay')}</span>
               <span style={{
-                color: 'var(--accent-color)', 
-                fontWeight: 'bold', 
-                background: 'var(--bg-color)', 
-                padding: '2px 8px', 
-                borderRadius: '12px', 
-                fontSize: '0.9em'
-              }}>{autoclickerClickDelay || 10} ms</span>
+                color: 'var(--accent)',
+                fontWeight: 700,
+                background: 'var(--bg-main)',
+                border: '1px solid var(--glass-border)',
+                padding: '2px 10px',
+                borderRadius: '999px',
+                fontFamily: 'monospace'
+              }}>{autoclickerClickDelay ?? 10} {t(lang, 'unitMs')}</span>
             </label>
+            <div style={{ fontSize: '0.78em', color: 'var(--text-muted)', marginBottom: '8px', opacity: 0.85 }}>
+              {t(lang, 'htClickDelayDesc')}
+            </div>
             <input
               type="range"
               min="1"
               max="200"
               step="1"
-              value={autoclickerClickDelay || 10}
-              onChange={(e) => updateSettings({ autoclickerClickDelay: Number(e.target.value) })}
-              style={{ width: '100%', accentColor: 'var(--accent-color)', height: '6px', borderRadius: '3px' }}
+              value={autoclickerClickDelay ?? 10}
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                updateSettings({ autoclickerClickDelay: Number.isFinite(val) ? Math.max(1, Math.min(200, Math.round(val))) : 1 });
+              }}
+              style={{ width: '100%', accentColor: 'var(--accent)', height: '6px', borderRadius: '3px', cursor: 'pointer' }}
             />
           </div>
-
-          <div className="settings-section">
-            <label className="settings-label" style={{display: 'block', marginBottom: '8px', fontSize: '0.9em', color: 'var(--text-muted)'}}>{t(language as Lang, 'autoclickerButton')}</label>
-            <div style={{ position: 'relative' }}>
-              <div 
-                className="settings-input" 
-                style={{ 
-                  width: '100%', boxSizing: 'border-box', cursor: 'pointer', 
-                  display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                  padding: '12px', borderRadius: '10px',
-                  background: 'var(--bg-color)',
-                  border: isDropdownOpen ? '1px solid var(--accent-color)' : '1px solid var(--border-color)',
-                  boxShadow: isDropdownOpen ? '0 0 0 2px var(--accent-glow)' : 'none',
-                  transition: 'all 0.2s ease'
-                }}
-                onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-              >
-                <span style={{ fontWeight: 500 }}>
-                  {autoclickerButton === 'left' ? t(language as Lang, 'leftClick') : 
-                   autoclickerButton === 'right' ? t(language as Lang, 'rightClick') : 
-                   t(language as Lang, 'middleClick')}
-                </span>
-                <span style={{ transform: isDropdownOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275)', color: 'var(--text-muted)' }}>▼</span>
-              </div>
-              
-              {isDropdownOpen && (
-                <>
-                <div style={{ position: 'fixed', inset: 0, zIndex: 9 }} onClick={() => setIsDropdownOpen(false)} />
-                <div style={{ 
-                  position: 'absolute', bottom: 'calc(100% + 8px)', left: 0, right: 0, zIndex: 10, 
-                  background: 'var(--bg-card)', border: '1px solid var(--glass-border)', 
-                  borderRadius: '12px', overflow: 'hidden', 
-                  boxShadow: '0 10px 25px rgba(0,0,0,0.15)',
-                  backdropFilter: 'blur(10px)',
-                  WebkitBackdropFilter: 'blur(10px)',
-                  transformOrigin: 'bottom',
-                  animation: 'dropdownFadeIn 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275)'
-                }}>
-                  {(['left', 'right', 'middle'] as const).map((btn, index) => (
-                    <div 
-                      key={btn}
-                      style={{ 
-                        padding: '12px 16px', cursor: 'pointer',
-                        background: autoclickerButton === btn ? 'var(--accent-glow)' : 'transparent',
-                        color: autoclickerButton === btn ? 'var(--accent-color)' : 'var(--text-color)',
-                        fontWeight: autoclickerButton === btn ? 600 : 400,
-                        borderBottom: index < 2 ? '1px solid var(--glass-border)' : 'none',
-                        transition: 'all 0.15s ease'
-                      }}
-                      onClick={() => {
-                        updateSettings({ autoclickerButton: btn });
-                        setIsDropdownOpen(false);
-                      }}
-                      onMouseEnter={(e) => {
-                        if (autoclickerButton !== btn) e.currentTarget.style.background = 'var(--bg-color)';
-                      }}
-                      onMouseLeave={(e) => {
-                        if (autoclickerButton !== btn) e.currentTarget.style.background = 'transparent';
-                      }}
-                    >
-                      {btn === 'left' ? t(language as Lang, 'leftClick') : 
-                       btn === 'right' ? t(language as Lang, 'rightClick') : 
-                       t(language as Lang, 'middleClick')}
-                    </div>
-                  ))}
-                </div>
-                </>
-              )}
-            </div>
-          </div>
         </div>
-        
-        <style>
-          {`
-            @keyframes dropdownFadeIn {
-              from { opacity: 0; transform: scaleY(0.95) translateY(-5px); }
-              to { opacity: 1; transform: scaleY(1) translateY(0); }
-            }
-            .custom-hotkey-input:focus {
-              border-color: var(--accent-color) !important;
-              box-shadow: 0 0 0 2px var(--accent-glow) !important;
-            }
-          `}
-        </style>
+
+        <style>{`
+          @keyframes acPulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.35); opacity: 0.55; }
+          }
+          .custom-hotkey-input:focus {
+            border-color: var(--accent) !important;
+          }
+        `}</style>
       </div>
     </div>
   );

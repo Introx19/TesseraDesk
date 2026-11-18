@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSettings } from '../../contexts/SettingsContext';
 import { t, type Lang } from '../../i18n/texts';
 import { Package, CheckCircle, DownloadCloud, Trash2 } from 'lucide-react';
@@ -8,6 +8,20 @@ const SettingsDLCTab: React.FC = () => {
   const { activeTools, extendedMode, updateSettings, language } = useSettings();
   const [downloading, setDownloading] = useState<string[]>([]);
   const modal = useModal();
+  const activeToolsRef = useRef(activeTools);
+  const installTimeoutsRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+
+  useEffect(() => {
+    activeToolsRef.current = activeTools;
+  }, [activeTools]);
+
+  useEffect(() => {
+    const timeouts = installTimeoutsRef.current;
+    return () => {
+      timeouts.forEach(id => clearTimeout(id));
+      timeouts.clear();
+    };
+  }, []);
 
   const dlcs = [
     {
@@ -42,38 +56,38 @@ const SettingsDLCTab: React.FC = () => {
     },
     {
       id: 'worldClock',
-      name: t(language as Lang, 'dlc_worldClock_name' as any),
-      desc: t(language as Lang, 'dlc_worldClock_desc' as any),
+      name: t(language as Lang, 'dlc_worldClock_name'),
+      desc: t(language as Lang, 'dlc_worldClock_desc'),
       isInstalled: activeTools.worldClock
     },
     {
       id: 'devTools',
-      name: t(language as Lang, 'dlc_devTools_name' as any),
-      desc: t(language as Lang, 'dlc_devTools_desc' as any),
+      name: t(language as Lang, 'dlc_devTools_name'),
+      desc: t(language as Lang, 'dlc_devTools_desc'),
       isInstalled: activeTools.devTools
     },
     {
       id: 'autoclicker',
-      name: t(language as Lang, 'dlc_autoclicker_name' as any) || 'AutoClicker',
-      desc: t(language as Lang, 'dlc_autoclicker_desc' as any),
+      name: t(language as Lang, 'dlc_autoclicker_name') || 'AutoClicker',
+      desc: t(language as Lang, 'dlc_autoclicker_desc'),
       isInstalled: activeTools.autoclicker
     },
     {
       id: 'humanTyper',
       name: 'Human Typer',
-      desc: 'Имитация реального человека при наборе текста (с опечатками и паузами). Идеально для обхода анти-спам систем и бот-фильтров.',
+      desc: t(language as Lang, 'dlcDescHumanTyper'),
       isInstalled: activeTools.humanTyper
     },
     {
       id: 'superHumanizer',
       name: 'Super Humanizer',
-      desc: 'Мощный ИИ-переводчик машинного текста в "человеческий". Делает текст невидимым для AI-детекторов.',
+      desc: t(language as Lang, 'dlcDescSuperHumanizer'),
       isInstalled: activeTools.superHumanizer
     },
     {
       id: 'creatorStudio',
       name: 'TesseraDesk Creator Studio',
-      desc: 'Менеджер DLC и режим разработчика. Позволяет загружать сторонние архивы плагинов (.zip) и управлять ими.',
+      desc: t(language as Lang, 'dlcDescCreatorStudio'),
       isInstalled: activeTools.creatorStudio
     }
   ];
@@ -81,27 +95,21 @@ const SettingsDLCTab: React.FC = () => {
   if (extendedMode) {
     dlcs.push({
       id: 'numismatics',
-      name: t(language as Lang, 'dlc_numismatics_name' as any),
-      desc: t(language as Lang, 'dlc_numismatics_desc' as any),
+      name: t(language as Lang, 'dlc_numismatics_name'),
+      desc: t(language as Lang, 'dlc_numismatics_desc'),
       isInstalled: activeTools.numismatics
     });
   }
 
   const installDlc = (id: string) => {
+    if (downloading.includes(id)) return;
     setDownloading(prev => [...prev, id]);
-    setTimeout(() => {
-      const stored = localStorage.getItem('tesseradesk-settings');
-      if (stored) {
-        try {
-          const parsed = JSON.parse(stored);
-          const currentTools = parsed.activeTools || {};
-          updateSettings({ activeTools: { ...currentTools, [id]: true } });
-        } catch(e) {}
-      } else {
-        updateSettings({ activeTools: { ...activeTools, [id]: true } });
-      }
+    const timer = setTimeout(() => {
+      installTimeoutsRef.current.delete(timer);
+      updateSettings({ activeTools: { ...activeToolsRef.current, [id]: true } });
       setDownloading(prev => prev.filter(item => item !== id));
     }, 2500);
+    installTimeoutsRef.current.add(timer);
   };
 
   const handleRemoveDlc = async (dlcId: keyof typeof activeTools) => {

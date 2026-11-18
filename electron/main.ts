@@ -1,6 +1,6 @@
-import { app, protocol, globalShortcut } from 'electron';
+import { app, protocol, globalShortcut, net } from 'electron';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import { createMainWindow, initWindowManager } from './modules/windowManager';
 import { initScreenshotManager } from './modules/screenshotManager';
@@ -9,7 +9,15 @@ import { initUpdater, startAutoUpdaterConfig } from './modules/updater';
 import { initHumanTyper } from './modules/humanTyper';
 import { initSuperHumanizer } from './modules/superHumanizer';
 import { initAutoclicker } from './modules/autoclicker';
-import { initPluginManager } from './modules/pluginManager';
+import { initPluginManager, getPluginsDir } from './modules/pluginManager';
+import {
+  resolvePluginRequestPath,
+  resolveMediaRequestPath,
+  getPluginMime,
+  isInside,
+  loadAllowedMediaPaths,
+  isAllowedMediaFileRequest,
+} from './modules/pathGuards';
 import { appState } from './modules/state';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -36,7 +44,7 @@ const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
   app.quit();
 } else {
-  app.on('second-instance', (event, commandLine, workingDirectory) => {
+  app.on('second-instance', () => {
     if (appState.mainWindow) {
       if (appState.mainWindow.isMinimized()) appState.mainWindow.restore();
       appState.mainWindow.show();
@@ -45,29 +53,52 @@ if (!gotTheLock) {
   });
 
   app.whenReady().then(() => {
-    protocol.registerFileProtocol('media', (request, callback) => {
-      let pathname = decodeURI(request.url.replace(/^media:\/\/\/?/, ''));
-      if (process.platform === 'win32') {
-         pathname = pathname.replace(/\//g, '\\');
+    loadAllowedMediaPaths(path.join(app.getPath('userData'), 'allowed-media.json'));
+
+    // media://: только явно разрешённые пользовательские звуки из allowlist.
+    protocol.handle('media', async (request) => {
+      const reply = (status: number, text: string) =>
+        new Response(text, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      const decodedPath = resolveMediaRequestPath(request.url);
+      if (!decodedPath || !isAllowedMediaFileRequest(decodedPath, true)) {
+        return reply(403, 'Forbidden');
       }
-      callback({ path: pathname });
-    });
-    
-    protocol.handle('plugin', (request) => {
       try {
-        const url = new URL(request.url);
-        let pathname = decodeURIComponent(url.pathname);
-        if (process.platform === 'win32') {
-          pathname = pathname.replace(/^\//, '').replace(/\//g, '\\');
-        }
-        const content = fs.readFileSync(pathname);
-        const isCSS = pathname.endsWith('.css');
+        const stat = await fs.promises.stat(decodedPath);
+        if (!stat.isFile()) return reply(404, 'Not found');
+        return await net.fetch(pathToFileURL(decodedPath).href);
+      } catch (e: unknown) {
+        const message = e instanceof Error ? e.message : String(e);
+        console.error('media:// protocol error:', message);
+        return reply(404, 'Not found');
+      }
+    });
+
+    // plugin://: только файлы известных типов из папки установленных плагинов.
+    // Раньше схема отдавала любой файл на диске, причём любой как JavaScript.
+    protocol.handle('plugin', async (request) => {
+      const reply = (status: number, text: string) =>
+        new Response(text, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      try {
+        const requested = resolvePluginRequestPath(request.url);
+        if (!requested) return reply(400, 'Bad plugin URL');
+
+        // realpath: чтобы символическая ссылка внутри папки плагина не вывела за её пределы
+        const pluginsRoot = await fs.promises.realpath(getPluginsDir());
+        const realFile = await fs.promises.realpath(requested);
+        if (!isInside(pluginsRoot, realFile)) return reply(403, 'Forbidden');
+
+        const mime = getPluginMime(realFile);
+        if (!mime) return reply(403, 'Forbidden file type');
+
+        const content = await fs.promises.readFile(realFile);
         return new Response(content, {
-          headers: { 'Content-Type': isCSS ? 'text/css' : 'application/javascript' }
+          headers: { 'Content-Type': mime, 'X-Content-Type-Options': 'nosniff' }
         });
-      } catch (e: any) {
-        console.error('plugin:// protocol error:', e.message);
-        return new Response(`// Error loading plugin: ${e.message}`, { status: 404, headers: { 'Content-Type': 'application/javascript' } });
+      } catch (e: unknown) {
+        const message = e instanceof Error ? e.message : String(e);
+        console.error('plugin:// protocol error:', message);
+        return reply(404, 'Not found');
       }
     });
 
@@ -92,6 +123,5 @@ app.on('will-quit', () => {
 });
 
 app.on('before-quit', () => {
-  // @ts-ignore
-  app.isQuiting = true;
+  appState.isQuitting = true;
 });

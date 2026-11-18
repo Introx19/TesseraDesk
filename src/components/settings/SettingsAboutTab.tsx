@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useSettings, defaultSettings } from '../../contexts/SettingsContext';
+import { useSettings, defaultSettings, type SettingsState } from '../../contexts/SettingsContext';
 import { t, type Lang } from '../../i18n/texts';
 import { useModal } from '../../contexts/ModalContext';
 import DonateModal from '../DonateModal';
+import type { UpdateInfo, UpdateProgress } from '../../types/global';
 
 const SettingsAboutTab: React.FC = () => {
   const { extendedMode, updateSettings, language } = useSettings();
@@ -15,7 +16,7 @@ const SettingsAboutTab: React.FC = () => {
   const [secretCode, setSecretCode] = useState('');
   
   useEffect(() => {
-    window.electronAPI?.getAppVersion?.().then(v => setAppVersion(v)).catch(() => setAppVersion('1.8.8'));
+    window.electronAPI?.getAppVersion?.().then(v => setAppVersion(v)).catch(() => setAppVersion('1.9.0'));
   }, []);
   
   const [showAboutModal, setShowAboutModal] = useState(false);
@@ -32,15 +33,15 @@ const SettingsAboutTab: React.FC = () => {
   useEffect(() => {
     if (window.electronAPI) {
       const unsub1 = window.electronAPI.onUpdateAvailable(() => {
-        setUpdateMsg(language === 'ru' ? 'Найдена новая версия. Нажмите кнопку для загрузки.' : 'New version found. Click to download.');
+        setUpdateMsg(t(language as Lang, 'updateFoundClickDownload'));
         setUpdateError('');
         setUpdateAvailable(true);
       });
-      const unsub2 = window.electronAPI.onDownloadProgress((progress: any) => {
+      const unsub2 = window.electronAPI.onDownloadProgress((progress: UpdateProgress) => {
         setDownloadProgress(progress);
       });
-      const unsub3 = window.electronAPI.onUpdateDownloaded(async (info: any) => {
-        setUpdateMsg('Новая версия ' + info.version + ' скачана!');
+      const unsub3 = window.electronAPI.onUpdateDownloaded(async (info: UpdateInfo) => {
+        setUpdateMsg(t(language as Lang, 'updateDownloadedMsg').replace('{version}', info.version ?? ''));
         setDownloadProgress(null);
         setUpdateReady(true);
       });
@@ -61,17 +62,17 @@ const SettingsAboutTab: React.FC = () => {
   const handleCheckUpdates = async () => {
     if (window.electronAPI) {
       setUpdateError('');
-      setUpdateMsg(language === 'ru' ? 'Проверка обновлений...' : 'Checking for updates...');
+      setUpdateMsg(t(language as Lang, 'checkingUpdates'));
       const res = await window.electronAPI.checkUpdates();
       if (res.status === 'dev') {
         setUpdateMsg(t(language as Lang, 'upToDateApp'));
       } else if (res.status === 'available') {
-        setUpdateMsg(language === 'ru' ? `Найдена версия ${res.version}. Нажмите кнопку для загрузки.` : `Version ${res.version} available. Click to download.`);
+        setUpdateMsg(t(language as Lang, 'updateVersionAvailable').replace('{version}', res.version ?? ''));
         setUpdateAvailable(true);
       } else if (res.status === 'latest') {
         setUpdateMsg(t(language as Lang, 'upToDateApp'));
       } else {
-        setUpdateError(language === 'ru' ? 'Не удалось проверить обновления. Сервер недоступен или нет сети.' : 'Failed to check for updates. Server unreachable or no network.');
+        setUpdateError(t(language as Lang, 'updateCheckFailed'));
         setUpdateMsg('');
       }
     } else {
@@ -81,7 +82,9 @@ const SettingsAboutTab: React.FC = () => {
 
   const resetAllSettings = async () => {
     if (await modal.confirm(t(language as Lang, 'confirmResetSettings'))) {
-      const { language: _lang, superHumanizerLanguage: _shLang, ...defaultsWithoutLang } = defaultSettings;
+      const defaultsWithoutLang: Partial<SettingsState> = { ...defaultSettings };
+      delete defaultsWithoutLang.language;
+      delete defaultsWithoutLang.superHumanizerLanguage;
       updateSettings(defaultsWithoutLang);
     }
   };
@@ -123,7 +126,7 @@ const SettingsAboutTab: React.FC = () => {
           style={{ padding: '10px 20px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1em' }}
           onClick={() => setShowAboutModal(true)}
         >
-          📝 {language === 'ru' ? 'О нас' : 'About Us'}
+          📝 {t(language as Lang, 'aboutUsBtn')}
         </button>
         
         <button 
@@ -131,7 +134,7 @@ const SettingsAboutTab: React.FC = () => {
           style={{ padding: '10px 20px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1em' }}
           onClick={() => setShowBugModal(true)}
         >
-          🐛 {language === 'ru' ? 'Сообщить об ошибке' : 'Report a Bug'}
+          🐛 {t(language as Lang, 'reportBugBtn')}
         </button>
         
         <button 
@@ -139,7 +142,7 @@ const SettingsAboutTab: React.FC = () => {
           style={{ padding: '10px 20px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1em', background: 'linear-gradient(45deg, #ff6b6b, #ff8e53)', border: 'none', color: '#fff' }}
           onClick={() => setShowDonateModal(true)}
         >
-          ☕ {language === 'ru' ? 'Поддержать автора' : 'Donate'}
+          ☕ {t(language as Lang, 'donateBtn')}
         </button>
       </div>
       
@@ -151,20 +154,20 @@ const SettingsAboutTab: React.FC = () => {
             <div style={{ color: '#ffaaaa', background: 'rgba(255, 50, 50, 0.1)', border: '1px solid #ff4444', padding: '12px', borderRadius: '8px', fontSize: '0.9em', marginBottom: '10px', textAlign: 'left' }}>
               <div style={{ fontWeight: 'bold', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <span style={{ fontSize: '1.2em' }}>⚠️</span> 
-                {language === 'ru' ? 'Ошибка загрузки обновления' : 'Update Error'}
+                {t(language as Lang, 'updateErrorTitle')}
               </div>
               <div style={{ wordBreak: 'break-word', opacity: 0.9, maxHeight: '80px', overflowY: 'auto', marginBottom: '8px', fontSize: '0.85em', fontFamily: 'monospace' }}>
                 {updateError}
               </div>
               <div style={{ fontSize: '0.85em', opacity: 0.9 }}>
-                {language === 'ru' ? 'Пожалуйста, скачайте новую версию вручную с GitHub.' : 'Please download the new version manually from GitHub.'}
+                {t(language as Lang, 'updateManualHint')}
               </div>
               <button 
                 className="btn outline" 
                 style={{ marginTop: '10px', width: '100%', borderColor: '#ff4444', color: '#ffaaaa' }}
                 onClick={() => window.electronAPI?.openExternal('https://github.com/Introx19/TesseraDesk/releases/latest')}
               >
-                {language === 'ru' ? 'Скачать с GitHub' : 'Download from GitHub'}
+                {t(language as Lang, 'downloadFromGithub')}
               </button>
             </div>
           )}
@@ -207,7 +210,7 @@ const SettingsAboutTab: React.FC = () => {
                 </div>
               </div>
               <div style={{ fontSize: '0.85em', color: 'var(--text-muted)', marginTop: 8, fontFamily: 'monospace' }}>
-                {(downloadProgress.bytesPerSecond / 1024 / 1024).toFixed(2)} MB/s
+                {(downloadProgress.bytesPerSecond / 1024 / 1024).toFixed(2)} {t(language as Lang, 'unitMbPerSec')}
               </div>
             </div>
           )}
@@ -215,9 +218,9 @@ const SettingsAboutTab: React.FC = () => {
         
         <div style={{ display: 'flex', gap: '15px', justifyContent: 'center' }}>
           {updateReady ? (
-            <button className="action-btn active" onClick={() => window.electronAPI?.installUpdate()}>Перезапустить и установить</button>
+            <button className="action-btn active" onClick={() => window.electronAPI?.installUpdate()}>{t(language as Lang, 'restartAndInstall')}</button>
           ) : updateAvailable && !downloadProgress ? (
-            <button className="action-btn active" onClick={() => { window.electronAPI?.downloadUpdate(); setUpdateMsg(language === 'ru' ? 'Загрузка...' : 'Downloading...'); setUpdateAvailable(false); }}>{language === 'ru' ? 'Скачать обновление' : 'Download Update'}</button>
+            <button className="action-btn active" onClick={() => { window.electronAPI?.downloadUpdate(); setUpdateMsg(t(language as Lang, 'downloadingUpdate')); setUpdateAvailable(false); }}>{t(language as Lang, 'downloadUpdateBtn')}</button>
           ) : (
             <button className="action-btn active" onClick={handleCheckUpdates}>{t(language as Lang, 'checkUpdates')}</button>
           )}
@@ -241,16 +244,16 @@ const SettingsAboutTab: React.FC = () => {
             background: 'var(--bg-card)', padding: '20px', borderRadius: '12px', border: '1px solid var(--glass-border)',
             width: '300px', display: 'flex', flexDirection: 'column', gap: '15px', boxShadow: '0 10px 30px rgba(0,0,0,0.5)'
           }}>
-            <h3 style={{margin: 0}}>{language === 'ru' ? 'Секретный режим' : 'Secret Mode'}</h3>
+            <h3 style={{margin: 0}}>{t(language as Lang, 'secretModeTitle')}</h3>
             <p style={{margin: 0, fontSize: '0.9em', color: 'var(--text-muted)'}}>
-              {language === 'ru' ? 'Введите код доступа:' : 'Enter access code:'}
+              {t(language as Lang, 'secretModePrompt')}
             </p>
             <input 
               type="password" 
-              placeholder="Code" 
+              placeholder={t(language as Lang, 'secretCodePlaceholder')} 
               value={secretCode}
               onChange={e => setSecretCode(e.target.value.toUpperCase())}
-              style={{ padding: '10px', borderRadius: '8px', border: '1px solid var(--border-color)', background: 'var(--bg-color)', color: 'var(--text-color)', width: '100%', boxSizing: 'border-box' }}
+              style={{ padding: '10px', borderRadius: '8px', border: '1px solid var(--glass-border)', background: 'var(--bg-main)', color: 'var(--text-main)', width: '100%', boxSizing: 'border-box' }}
             />
             <div style={{display: 'flex', gap: '10px', justifyContent: 'flex-end'}}>
               <button className="action-btn" onClick={() => setSecretModalOpen(false)}>{t(language as Lang, 'cancel')}</button>
@@ -261,18 +264,16 @@ const SettingsAboutTab: React.FC = () => {
                   setSecretCode('');
                   
                   modal.confirm({
-                    title: language === 'ru' ? 'Секретный режим Активирован' : 'Secret Mode Activated',
-                    message: language === 'ru' 
-                      ? 'Вы успешно вошли в секретный режим!\nВам открыты следующие функции:\n• Конвертер валют Create Numismatics' 
-                      : 'You have successfully entered the secret mode!\nThe following features are available to you:\n• Create Numismatics Converter',
+                    title: t(language as Lang, 'secretModeActivatedTitle'),
+                    message: t(language as Lang, 'secretModeActivatedMsg'),
                     hideCancel: true,
-                    okText: 'OK'
+                    okText: t(language as Lang, 'timerOk')
                   });
                 } else {
                   setSecretModalOpen(false);
                   setSecretCode('');
                 }
-              }}>OK</button>
+              }}>{t(language as Lang, 'timerOk')}</button>
             </div>
           </div>
         </div>
@@ -281,14 +282,15 @@ const SettingsAboutTab: React.FC = () => {
       {showAboutModal && (
         <div className="modal-overlay" onClick={() => setShowAboutModal(false)}>
           <div className="modal-content" style={{ maxWidth: '400px' }} onClick={e => e.stopPropagation()}>
-            <h3 style={{ marginTop: 0 }}>О нас / About Us</h3>
+            <h3 style={{ marginTop: 0 }}>{t(language as Lang, 'aboutUsBtn')}</h3>
             <p style={{ color: 'var(--accent)', fontWeight: 'bold' }}>
-              シ Всем привет, я Introx19 очень вам всем благодарен и за тестировку и за использование этого проекта! ˃⩊˂
+              {t(language as Lang, 'aboutThanksMsg')}
             </p>
             <p>{t(language as Lang, 'aboutDesc')}</p>
             <p>{t(language as Lang, 'aboutAmateur')}</p>
+            <p style={{ fontSize: '0.9em', color: 'var(--text-muted)' }}>{t(language as Lang, 'aboutFeedback')}</p>
             
-            <h4 style={{ marginTop: '20px', marginBottom: '10px' }}>🏆 Зал славы тестировщиков</h4>
+            <h4 style={{ marginTop: '20px', marginBottom: '10px' }}>🏆 {t(language as Lang, 'hallOfFameTitle')}</h4>
             <ul style={{ margin: 0, paddingLeft: '20px', color: 'var(--text-muted)' }}>
               <li>Introx - Creator & Lead Tester</li>
               <li>Antigravity - AI Assistant</li>
@@ -298,7 +300,7 @@ const SettingsAboutTab: React.FC = () => {
             </ul>
             
             <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'flex-end' }}>
-              <button className="btn outline" onClick={() => setShowAboutModal(false)}>Закрыть</button>
+              <button className="btn outline" onClick={() => setShowAboutModal(false)}>{t(language as Lang, 'close')}</button>
             </div>
           </div>
         </div>
@@ -308,18 +310,18 @@ const SettingsAboutTab: React.FC = () => {
         <div className="modal-overlay" onClick={() => setShowBugModal(false)}>
           <div className="modal-content" style={{ maxWidth: '450px' }} onClick={e => e.stopPropagation()}>
             <h3 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-              🐛 Сообщить об ошибке
+              🐛 {t(language as Lang, 'reportBugBtn')}
             </h3>
             
             <textarea 
               value={bugDescription}
               onChange={e => setBugDescription(e.target.value)}
-              placeholder="Опишите баг... (Как его повторить? Что случилось?)"
-              style={{ width: '100%', minHeight: '120px', resize: 'vertical', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--glass-border)', padding: '10px', borderRadius: '8px', color: 'var(--text-color)', marginBottom: '15px' }}
+              placeholder={t(language as Lang, 'bugReportPlaceholder')}
+              style={{ width: '100%', minHeight: '120px', resize: 'vertical', background: 'var(--hover-bg)', border: '1px solid var(--glass-border)', padding: '10px', borderRadius: '8px', color: 'var(--text-main)', marginBottom: '15px' }}
             />
             
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button className="btn outline" onClick={() => setShowBugModal(false)}>Отмена</button>
+              <button className="btn outline" onClick={() => setShowBugModal(false)}>{t(language as Lang, 'cancel')}</button>
               <button 
                 className="btn primary" 
                 disabled={!bugDescription.trim()}
@@ -329,18 +331,18 @@ const SettingsAboutTab: React.FC = () => {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                      content: `**🐛 Новый баг-репорт от TesseraDesk!**\n> ${bugDescription}`
+                      content: `**🐛 Bug Report (TesseraDesk)**\n> ${bugDescription}`
                     })
                   }).then(() => {
                     setBugDescription('');
                     setShowBugModal(false);
-                    modal.confirm({ message: 'Баг-репорт успешно отправлен в Discord!', hideCancel: true });
+                    modal.confirm({ message: t(language as Lang, 'bugReportSuccess'), hideCancel: true });
                   }).catch(e => {
-                    modal.confirm({ message: 'Ошибка при отправке: ' + e.message, hideCancel: true });
+                    modal.confirm({ message: t(language as Lang, 'webhookError') + e.message, hideCancel: true });
                   });
                 }}
               >
-                Отправить
+                {t(language as Lang, 'sendBtn')}
               </button>
             </div>
           </div>

@@ -1,100 +1,136 @@
 import React from 'react';
-import { useSettings } from '../../contexts/SettingsContext';
+import { useSettings, type AppStyle } from '../../contexts/SettingsContext';
 import { t, type Lang } from '../../i18n/texts';
+import Dropdown from '../ui/Dropdown';
+
+const ACCENT_PRESETS = ['#eab308', '#3b82f6', '#10b981', '#f43f5e', '#a855f7', '#06b6d4'];
 
 const SettingsInterfaceTab: React.FC = () => {
   const { theme, appStyle, customAccent, autoUpdate, updateSettings, language, runAtStartup, oledProtection } = useSettings();
+  const lang = language as Lang;
+
+  const activeAccent = customAccent || (theme === 'light' ? '#3b82f6' : theme === 'soft' ? '#f97316' : '#eab308');
 
   return (
     <div className="settings-section">
-      <h3 style={{marginTop: 0, marginBottom: '10px'}}>{t(language as Lang, 'themePresets')}</h3>
-      <div style={{ display: 'flex', gap: '10px', marginBottom: '10px' }}>
-        <button className={`action-btn ${theme === 'dark' ? 'active' : ''}`} onClick={() => updateSettings({ theme: 'dark' })}>{t(language as Lang, 'dark')}</button>
-        <button className={`action-btn ${theme === 'light' ? 'active' : ''}`} onClick={() => updateSettings({ theme: 'light' })}>{t(language as Lang, 'light')}</button>
-        <button className={`action-btn ${theme === 'soft' ? 'active' : ''}`} onClick={() => updateSettings({ theme: 'soft' })}>{t(language as Lang, 'soft')}</button>
+      <h3 style={{ marginTop: 0, marginBottom: '10px' }}>{t(lang, 'themePresets')}</h3>
+      <div style={{ display: 'flex', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
+        <button type="button" className={`action-btn ${theme === 'dark' ? 'active' : ''}`} onClick={() => updateSettings({ theme: 'dark' })}>{t(lang, 'dark')}</button>
+        <button type="button" className={`action-btn ${theme === 'light' ? 'active' : ''}`} onClick={() => updateSettings({ theme: 'light' })}>{t(lang, 'light')}</button>
+        <button type="button" className={`action-btn ${theme === 'soft' ? 'active' : ''}`} onClick={() => updateSettings({ theme: 'soft' })}>{t(lang, 'soft')}</button>
       </div>
 
-      <h3 style={{marginBottom: '10px'}}>{t(language as Lang, 'appStyle' as any) || 'App Style'}</h3>
-      <div style={{ marginBottom: '20px' }}>
-        <select 
-          value={appStyle} 
-          onChange={(e) => updateSettings({ appStyle: e.target.value as any })}
-          className="task-input"
-          style={{ width: '100%', maxWidth: '250px' }}
-        >
-          <option value="glassmorphism">{t(language as Lang, 'glassmorphism' as any) || 'Glassmorphism'}</option>
-          <option value="neumorphism">Neumorphism</option>
-          <option value="flat-design">Flat Design</option>
-          <option value="midnight-oled">Midnight OLED</option>
-          <option value="claymorphism">Claymorphism</option>
-        </select>
-      </div>
-
-      <h3 style={{marginBottom: '10px'}}>{t(language as Lang, 'customColors')}</h3>
-      <div style={{ display: 'flex', gap: '15px', alignItems: 'center', marginBottom: '10px' }}>
-        <input 
-          type="color" 
-          value={customAccent || (theme === 'light' ? '#3b82f6' : theme === 'soft' ? '#f97316' : '#eab308')} 
-          onChange={e => updateSettings({ customAccent: e.target.value })} 
-          style={{ width: '40px', height: '40px', padding: '0', border: 'none', borderRadius: '8px', cursor: 'pointer', background: 'transparent' }} 
+      <h3 style={{ marginBottom: '10px' }}>{t(lang, 'appStyle') || 'App Style'}</h3>
+      <div style={{ marginBottom: '20px', maxWidth: '280px' }}>
+        <Dropdown
+          value={appStyle}
+          onChange={(v) => updateSettings({ appStyle: v as AppStyle })}
+          options={[
+            { value: 'glassmorphism', label: t(lang, 'glassmorphism') },
+            { value: 'neumorphism', label: t(lang, 'styleNeumorphism') },
+            { value: 'flat-design', label: t(lang, 'styleFlatDesign') },
+            { value: 'midnight-oled', label: t(lang, 'styleMidnightOled') },
+            { value: 'claymorphism', label: t(lang, 'styleClaymorphism') },
+            { value: 'cyberpunk', label: t(lang, 'styleCyberpunk') },
+          ]}
         />
-        <label>{t(language as Lang, 'accentColor')}</label>
+      </div>
+
+      <h3 style={{ marginBottom: '10px' }}>{t(lang, 'customColors')}</h3>
+      <div style={{ display: 'flex', gap: '12px', alignItems: 'center', marginBottom: '18px', flexWrap: 'wrap' }}>
+        <input
+          type="color"
+          aria-label={t(lang, 'accentColor')}
+          value={activeAccent}
+          onChange={e => updateSettings({ customAccent: e.target.value })}
+          style={{ width: '38px', height: '38px', padding: '0', border: '1px solid var(--glass-border)', borderRadius: '8px', cursor: 'pointer', background: 'transparent' }}
+        />
+        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+          {ACCENT_PRESETS.map((hex) => {
+            const isSelected = activeAccent.toLowerCase() === hex.toLowerCase();
+            return (
+              <button
+                type="button"
+                key={hex}
+                onClick={() => updateSettings({ customAccent: hex })}
+                title={hex}
+                aria-label={hex}
+                style={{
+                  width: '22px',
+                  height: '22px',
+                  borderRadius: '50%',
+                  background: hex,
+                  border: isSelected ? '2px solid #fff' : '1px solid var(--glass-border)',
+                  boxShadow: isSelected ? `0 0 0 2px ${hex}` : 'none',
+                  cursor: 'pointer',
+                  padding: 0
+                }}
+              />
+            );
+          })}
+        </div>
         {customAccent && (
-          <button className="win-btn" onClick={() => updateSettings({ customAccent: null })}>
-            {t(language as Lang, 'reset')}
+          <button type="button" className="win-btn" onClick={() => updateSettings({ customAccent: null })}>
+            {t(lang, 'reset')}
           </button>
         )}
       </div>
 
-      <h3 style={{marginBottom: '10px'}}>{t(language as Lang, 'interfaceLanguage')}</h3>
-      <div style={{ marginBottom: '20px' }}>
-        <select 
-          className="task-input" 
-          value={language} 
-          onChange={(e) => updateSettings({ language: e.target.value as 'en' | 'ru' })}
+      <h3 style={{ marginBottom: '10px' }}>{t(lang, 'interfaceLanguage')}</h3>
+      <div style={{ display: 'flex', gap: '8px', marginBottom: '20px' }}>
+        <button
+          type="button"
+          className={`action-btn ${language === 'ru' ? 'active' : 'outline'}`}
+          onClick={() => updateSettings({ language: 'ru' })}
         >
-          <option value="ru">Русский</option>
-          <option value="en">English</option>
-        </select>
+          Русский
+        </button>
+        <button
+          type="button"
+          className={`action-btn ${language === 'en' ? 'active' : 'outline'}`}
+          onClick={() => updateSettings({ language: 'en' })}
+        >
+          English
+        </button>
       </div>
 
-      <h3 style={{marginBottom: '10px'}}>{t(language as Lang, 'systemSettings')}</h3>
+      <h3 style={{ marginBottom: '10px' }}>{t(lang, 'systemSettings')}</h3>
       <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', marginBottom: '10px' }}>
-        <input 
-          type="checkbox" 
-          checked={runAtStartup} 
+        <input
+          type="checkbox"
+          checked={runAtStartup}
           onChange={(e) => updateSettings({ runAtStartup: e.target.checked })}
           style={{ accentColor: 'var(--accent)', width: '16px', height: '16px' }}
         />
-        {t(language as Lang, 'runAtStartup')}
+        {t(lang, 'runAtStartup')}
       </label>
-      
+
       <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', marginBottom: '10px' }}>
-        <input 
-          type="checkbox" 
-          checked={autoUpdate} 
+        <input
+          type="checkbox"
+          checked={autoUpdate}
           onChange={(e) => updateSettings({ autoUpdate: e.target.checked })}
           style={{ accentColor: 'var(--accent)', width: '16px', height: '16px' }}
         />
-        {t(language as Lang, 'autoUpdateSettings')}
+        {t(lang, 'autoUpdateSettings')}
       </label>
 
       <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', marginBottom: '20px' }}>
-        <input 
-          type="checkbox" 
-          checked={oledProtection} 
+        <input
+          type="checkbox"
+          checked={oledProtection}
           onChange={(e) => updateSettings({ oledProtection: e.target.checked })}
           style={{ accentColor: 'var(--accent)', width: '16px', height: '16px' }}
         />
         <div>
-          <div>{language === 'ru' ? 'Защита OLED (Сдвиг пикселей)' : 'OLED Protection (Pixel Shift)'}</div>
-          <div style={{ fontSize: '0.8em', color: 'var(--text-muted)' }}>{language === 'ru' ? 'Незаметно сдвигает интерфейс для предотвращения выгорания экрана' : 'Subtly shifts the interface to prevent screen burn-in'}</div>
+          <div>{t(lang, 'oledProtectionTitle')}</div>
+          <div style={{ fontSize: '0.8em', color: 'var(--text-muted)' }}>{t(lang, 'oledProtectionDesc')}</div>
         </div>
       </label>
 
       <div style={{ marginBottom: '20px' }}>
-        <button className="action-btn outline" onClick={() => window.electronAPI?.showNotification(t(language as Lang, 'testNotificationTitle'), t(language as Lang, 'testNotificationContent'))}>
-          {t(language as Lang, 'testSystemNotifications')}
+        <button type="button" className="action-btn outline" onClick={() => window.electronAPI?.showNotification(t(lang, 'testNotificationTitle'), t(lang, 'testNotificationContent'))}>
+          {t(lang, 'testSystemNotifications')}
         </button>
       </div>
     </div>

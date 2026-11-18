@@ -1,29 +1,21 @@
 import React from 'react';
 import { useSettings } from '../../contexts/SettingsContext';
 import { t, type Lang } from '../../i18n/texts';
+import { playSoundEffect } from '../../utils/sounds';
+import Dropdown from '../ui/Dropdown';
 
 const SettingsSoundTab: React.FC = () => {
   const { volume, timerSound, updateSettings, language } = useSettings();
 
   const handleSelectSound = async () => {
     if (window.electronAPI) {
-      const filePath = await window.electronAPI.selectFile([{ name: 'Audio', extensions: ['mp3', 'wav', 'ogg'] }]);
+      const filePath = await window.electronAPI.selectFile([{ name: t(language as Lang, 'audioFileFilter'), extensions: ['mp3', 'wav', 'ogg'] }]);
       if (filePath) updateSettings({ timerSound: filePath });
     }
   };
 
   const playTestSound = () => {
-    let audioSrc = '';
-    if (timerSound === 'bell') {
-      audioSrc = 'https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3';
-    } else if (timerSound === 'digital') {
-      audioSrc = 'https://assets.mixkit.co/active_storage/sfx/2861/2861-preview.mp3';
-    } else {
-      audioSrc = `media:///${timerSound.replace(/\\/g, '/')}`;
-    }
-    const audio = new Audio(audioSrc);
-    audio.volume = volume / 100;
-    audio.play().catch(console.error);
+    playSoundEffect(timerSound, volume, false);
   };
 
   return (
@@ -42,27 +34,27 @@ const SettingsSoundTab: React.FC = () => {
         />
         <span style={{ width: '30px', textAlign: 'right' }}>{volume}%</span>
         <button className="action-btn" onClick={playTestSound} style={{ padding: '5px 10px', fontSize: '0.85em' }}>
-          {t(language as Lang, 'testSound') || 'Проверить звук'}
+          {t(language as Lang, 'testSound')}
         </button>
       </div>
 
       <h3 style={{marginBottom: '10px'}}>{t(language as Lang, 'timerSound')}</h3>
       <div style={{ display: 'flex', gap: '10px', flexDirection: 'column' }}>
-        <select 
-          className="task-input" 
-          value={timerSound === 'bell' || timerSound === 'digital' ? timerSound : 'custom'} 
-          onChange={(e) => {
-            if (e.target.value !== 'custom') {
-              updateSettings({ timerSound: e.target.value });
+        <Dropdown
+          value={timerSound === 'bell' || timerSound === 'digital' ? timerSound : 'custom'}
+          onChange={(v) => {
+            if (v !== 'custom') {
+              updateSettings({ timerSound: v });
             } else {
               handleSelectSound();
             }
           }}
-        >
-          <option value="bell">{t(language as Lang, 'defaultBell')}</option>
-          <option value="digital">{t(language as Lang, 'digitalTimer')}</option>
-          <option value="custom">{t(language as Lang, 'customSound')}</option>
-        </select>
+          options={[
+            { value: 'bell', label: t(language as Lang, 'defaultBell') },
+            { value: 'digital', label: t(language as Lang, 'digitalTimer') },
+            { value: 'custom', label: t(language as Lang, 'customSound') },
+          ]}
+        />
         
         {timerSound !== 'bell' && timerSound !== 'digital' && (
           <div style={{ fontSize: '0.8em', color: 'var(--text-secondary)', wordBreak: 'break-all', marginTop: '5px' }}>

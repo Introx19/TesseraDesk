@@ -2,6 +2,7 @@ import { app, ipcMain } from 'electron';
 import updaterPkg from 'electron-updater';
 import { appState } from './state';
 import { showCustomNotification } from './systemHandlers';
+import { et } from '../i18n';
 
 const { autoUpdater } = updaterPkg;
 
@@ -14,7 +15,7 @@ export function initUpdater() {
         return { status: 'available', version: result.updateInfo.version };
       }
       return { status: 'latest' };
-    } catch (e) {
+    } catch {
       return { status: 'error' };
     }
   });
@@ -34,7 +35,7 @@ export function startAutoUpdaterConfig() {
     autoUpdater.autoInstallOnAppQuit = true;
     autoUpdater.on('update-available', (info) => {
       appState.mainWindow?.webContents.send('update-available', info);
-      showCustomNotification('TesseraDesk Update', `Доступна версия ${info.version}. Проверьте настройки!`);
+      showCustomNotification(et('updateAvailableTitle'), et('updateAvailableBody', { version: info.version }));
     });
     autoUpdater.on('download-progress', (progress) => {
       appState.mainWindow?.webContents.send('download-progress', progress);

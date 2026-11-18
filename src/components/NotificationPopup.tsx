@@ -1,19 +1,24 @@
 import { useEffect, useState } from 'react';
 import { X, Bell } from 'lucide-react';
+import type { NotificationPayload } from '../types/global';
+import { useSettings } from '../contexts/SettingsContext';
+import { t, type Lang } from '../i18n/texts';
+
+function readInitialParam(name: string, fallback: string): string {
+  const params = new URLSearchParams(window.location.hash.split('?')[1]);
+  return decodeURIComponent(params.get(name) || fallback);
+}
 
 export default function NotificationPopup() {
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
+  const { language } = useSettings();
+  const [title, setTitle] = useState(() => readInitialParam('title', t(language as Lang, 'notificationTitle')));
+  const [body, setBody] = useState(() => readInitialParam('body', ''));
   const [image, setImage] = useState('');
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.hash.split('?')[1]);
-    setTitle(decodeURIComponent(params.get('title') || 'Уведомление'));
-    setBody(decodeURIComponent(params.get('body') || ''));
-    
     let cleanupFn: (() => void) | undefined;
     if (window.electronAPI && window.electronAPI.onNotificationData) {
-      cleanupFn = window.electronAPI.onNotificationData((data: any) => {
+      cleanupFn = window.electronAPI.onNotificationData((data: NotificationPayload) => {
         if (data.title) setTitle(data.title);
         if (data.body) setBody(data.body);
         if (data.image) setImage(data.image);
@@ -45,7 +50,13 @@ export default function NotificationPopup() {
              <Bell size={16} />
              <span style={{ fontSize: '1rem' }}>{title}</span>
           </div>
-          <button className="win-btn close" onClick={() => window.electronAPI?.windowClose()} style={{ padding: '4px', margin: '-5px', cursor: 'pointer' }}>
+          <button
+            className="win-btn close"
+            onClick={() => window.electronAPI?.windowClose()}
+            style={{ padding: '4px', margin: '-5px', cursor: 'pointer' }}
+            title={t(language as Lang, 'close')}
+            aria-label={t(language as Lang, 'close')}
+          >
              <X size={14} />
           </button>
        </div>
@@ -64,12 +75,12 @@ export default function NotificationPopup() {
           {body}
           {image && (
              <div style={{ marginTop: '10px', borderRadius: '4px', overflow: 'hidden', border: '1px solid var(--glass-border)' }}>
-                <img src={image} alt="Notification media" style={{ width: '100%', maxHeight: '100px', objectFit: 'cover', display: 'block' }} />
+                <img src={image} alt={t(language as Lang, 'notificationMedia')} style={{ width: '100%', maxHeight: '100px', objectFit: 'cover', display: 'block' }} />
              </div>
           )}
           {image && (
             <div style={{ marginTop: '6px', fontSize: '0.75em', color: 'var(--text-muted)', textAlign: 'center', opacity: 0.7 }}>
-              Нажмите чтобы открыть в редакторе
+              {t(language as Lang, 'notificationClickToOpenEditor')}
             </div>
           )}
        </div>

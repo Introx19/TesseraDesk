@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, screen } from 'electron';
+import { BrowserWindow, ipcMain, screen } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getToolConfig } from '../../src/config/toolsRegistry';
@@ -19,6 +19,9 @@ export function createMainWindow() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.mjs'),
       nodeIntegration: false,
+      // Главное окно часто скрыто в трее; без этого Chromium замедляет его таймеры (до раза в минуту),
+      // и напоминания/таймеры срабатывали бы с опозданием
+      backgroundThrottling: false,
       contextIsolation: true,
     },
   });
@@ -33,7 +36,7 @@ export function createMainWindow() {
   mainWindow.on('unmaximize', () => mainWindow?.webContents.send('window-maximized', false));
 
   mainWindow.on('close', (event) => {
-    if (!(app as any).isQuiting) {
+    if (!appState.isQuitting) {
       event.preventDefault();
       mainWindow?.hide();
     }
@@ -63,8 +66,14 @@ export function openToolWin(tool: string) {
     wWidth = 500;
     wHeight = 600;
     minW = 400;
-    minH = 500;
+    minH = 400;
   }
+
+  const workArea = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  minW = Math.min(minW, workArea.width);
+  minH = Math.min(minH, workArea.height);
+  wWidth = Math.min(Math.max(wWidth, minW), workArea.width);
+  wHeight = Math.min(Math.max(wHeight, minH), workArea.height);
 
   const w = new BrowserWindow({
     width: wWidth,
@@ -98,7 +107,7 @@ export function openToolWin(tool: string) {
 }
 
 export function initWindowManager() {
-  ipcMain.on('set-always-on-top', (event, flag) => {
+  ipcMain.on('set-always-on-top', (_event, flag: boolean) => {
     if (appState.mainWindow) {
       appState.mainWindow.setAlwaysOnTop(flag, flag ? 'screen-saver' : 'normal');
     }
@@ -144,11 +153,14 @@ export function initWindowManager() {
 
   ipcMain.on('ensure-minimum-size', (event, width, height) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    if (win) {
+    if (win && !win.isDestroyed()) {
       const bounds = win.getBounds();
-      const newWidth = Math.max(bounds.width, width);
-      const newHeight = Math.max(bounds.height, height);
-      win.setMinimumSize(width, height);
+      const workArea = screen.getDisplayMatching(bounds).workArea;
+      const safeMinW = Math.min(Math.max(100, Math.round(width)), workArea.width);
+      const safeMinH = Math.min(Math.max(100, Math.round(height)), workArea.height);
+      const newWidth = Math.min(Math.max(bounds.width, safeMinW), workArea.width);
+      const newHeight = Math.min(Math.max(bounds.height, safeMinH), workArea.height);
+      win.setMinimumSize(safeMinW, safeMinH);
       if (newWidth !== bounds.width || newHeight !== bounds.height) {
         win.setSize(newWidth, newHeight);
       }
@@ -168,8 +180,7 @@ export function initWindowManager() {
   ipcMain.on('expand-for-picker', (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (win && !win.isDestroyed()) {
-      // @ts-ignore
-      win.oldPickerBounds = win.getBounds();
+      appState.pickerBounds.set(win, win.getBounds());
       const currentDisplay = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
       win.setBounds(currentDisplay.bounds);
     }
@@ -179,8 +190,8 @@ export function initWindowManager() {
   ipcMain.on('restore-from-picker', (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (win && !win.isDestroyed()) {
-      // @ts-ignore
-      if (win.oldPickerBounds) win.setBounds(win.oldPickerBounds);
+      const oldBounds = appState.pickerBounds.get(win);
+      if (oldBounds) win.setBounds(oldBounds);
     }
     event.returnValue = true;
   });
@@ -195,7 +206,7 @@ export function initWindowManager() {
     }
   });
 
-  ipcMain.on('set-compact-mode', (event, isCompact, height) => {
+  ipcMain.on('set-compact-mode', (_event, isCompact: boolean, height?: number) => {
     appState.isAppCompact = isCompact;
     if (appState.mainWindow) {
       if (isCompact) {
@@ -217,7 +228,7 @@ export function initWindowManager() {
     }
   });
 
-  ipcMain.on('set-mini-mode', (event, isMini) => {
+  ipcMain.on('set-mini-mode', (_event, isMini: boolean) => {
     if (appState.mainWindow) {
       if (isMini) {
         appState.mainWindow.setMinimumSize(54, 54);
@@ -234,15 +245,15 @@ export function initWindowManager() {
     }
   });
 
-  ipcMain.on('open-tool-window', (event, tool) => {
+  ipcMain.on('open-tool-window', (_event, tool: string) => {
     openToolWin(tool);
   });
   
-  ipcMain.on('open-paint', (event, filePath) => {
+  ipcMain.on('open-paint', () => {
     openToolWin('image-editor');
   });
 
-  ipcMain.on('open-paint-with-image', (event, dataUrl) => {
+  ipcMain.on('open-paint-with-image', (_event, dataUrl: string) => {
     appState.pendingEditorImage = dataUrl;
     const existingWin = appState.toolWindows['image-editor'];
     if (existingWin && !existingWin.isDestroyed()) {

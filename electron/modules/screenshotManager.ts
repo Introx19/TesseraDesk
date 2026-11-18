@@ -5,10 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { appState } from './state';
 import { openToolWin } from './windowManager';
 import { showCustomNotification } from './systemHandlers';
+import { et } from '../i18n';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export async function takeScreenshot(multiMode: boolean = false) {
+  appState.currentMultiMode = multiMode;
   clipboard.clear();
   if (appState.isAppCompact) appState.mainWindow?.hide();
   
@@ -80,7 +82,7 @@ export async function takeScreenshot(multiMode: boolean = false) {
       });
       
       appState.selectWindow.on('close', (e) => {
-        if (!(app as any).isQuiting) {
+        if (!appState.isQuitting) {
           e.preventDefault();
           appState.selectWindow?.hide();
           if (appState.isAppCompact && appState.previewWindows.length === 0) appState.mainWindow?.show();
@@ -105,7 +107,7 @@ export function initScreenshotManager() {
       }
   });
 
-  ipcMain.on('cropped-screenshot', (event, croppedDataUrl, multiMode) => {
+  ipcMain.on('cropped-screenshot', (_event, croppedDataUrl: string, multiMode: boolean) => {
     if (appState.selectWindow) appState.selectWindow.hide();
     
     if (appState.currentFastMode) {
@@ -119,7 +121,7 @@ export function initScreenshotManager() {
       }
       if (appState.isAppCompact && appState.previewWindows.length === 0) appState.mainWindow?.show();
       
-      showCustomNotification('Скриншот', 'Область сохранена в буфер обмена', croppedDataUrl);
+      showCustomNotification(et('screenshotTitle'), et('screenshotSavedClipboard'), croppedDataUrl);
       return;
     }
 
@@ -133,6 +135,8 @@ export function initScreenshotManager() {
     const newPreviewWindow = new BrowserWindow({
       width: 800,
       height: 600,
+      minWidth: 500,
+      minHeight: 320,
       frame: false,
       transparent: true,
       alwaysOnTop: true,
@@ -162,7 +166,7 @@ export function initScreenshotManager() {
     appState.previewWindows.push(newPreviewWindow);
   });
 
-  ipcMain.on('take-screenshot', (event, multiMode, fastMode = false, delay = 0, saveToDisk = true, customFolder: string | null = null) => {
+  ipcMain.on('take-screenshot', (_event, multiMode: boolean = false, fastMode = false, delay = 0, saveToDisk = true, customFolder: string | null = null) => {
     appState.currentFastMode = fastMode;
     appState.currentSaveToDisk = saveToDisk;
     appState.currentCustomFolder = customFolder;
@@ -176,14 +180,14 @@ export function initScreenshotManager() {
     }
   });
 
-  ipcMain.on('show-screenshot-menu', (event, dataUrl, strings) => {
-    const template = [
+  ipcMain.on('show-screenshot-menu', (event, dataUrl: string, strings?: { saveAs?: string; copy?: string; openPaint?: string }) => {
+    const template: Electron.MenuItemConstructorOptions[] = [
       {
-        label: strings?.saveAs || 'Сохранить как...',
+        label: strings?.saveAs || et('saveAs'),
         click: async () => {
           const { filePath } = await dialog.showSaveDialog({
-            title: strings?.saveAs || 'Сохранить скриншот',
-            defaultPath: 'Скриншот.png',
+            title: et('saveScreenshotTitle'),
+            defaultPath: et('defaultScreenshotFilename'),
             filters: [{ name: 'Images', extensions: ['png'] }]
           });
           if (filePath) {
@@ -194,14 +198,14 @@ export function initScreenshotManager() {
         }
       },
       {
-        label: strings?.copy || 'Копировать',
+        label: strings?.copy || et('copy'),
         click: () => {
           const image = nativeImage.createFromDataURL(dataUrl);
           clipboard.writeImage(image);
         }
       },
       {
-        label: strings?.openPaint || 'Открыть в редакторе',
+        label: strings?.openPaint || et('openInEditor'),
         click: () => {
           appState.pendingEditorImage = dataUrl;
           const existingWin = appState.toolWindows['image-editor'];
@@ -220,7 +224,7 @@ export function initScreenshotManager() {
       }
     ];
     const menu = Menu.buildFromTemplate(template);
-    // @ts-ignore
-    menu.popup({ window: BrowserWindow.fromWebContents(event.sender) });
+    const ownerWindow = BrowserWindow.fromWebContents(event.sender) ?? undefined;
+    menu.popup({ window: ownerWindow });
   });
 }

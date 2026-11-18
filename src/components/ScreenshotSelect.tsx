@@ -1,7 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { Square, Maximize, X } from 'lucide-react';
+import { useSettings } from '../contexts/SettingsContext';
+import { t, type Lang } from '../i18n/texts';
+
+function isMultiScreenshotEnabled(): boolean {
+  const settingsStr = localStorage.getItem('tesseradesk-settings');
+  if (!settingsStr) return false;
+  try {
+    const settings = JSON.parse(settingsStr) as { multiScreenshot?: unknown };
+    return !!settings.multiScreenshot;
+  } catch (err) {
+    console.warn('Failed to parse screenshot settings:', err);
+    return false;
+  }
+}
 
 const ScreenshotSelect: React.FC = () => {
+  const { language } = useSettings();
   const [dataUrl, setDataUrl] = useState<string | null>(null);
   const [isDrawing, setIsDrawing] = useState(false);
   const [startPos, setStartPos] = useState({ x: 0, y: 0 });
@@ -13,11 +28,10 @@ const ScreenshotSelect: React.FC = () => {
     const handleResize = () => setWindowSize({ width: window.innerWidth, height: window.innerHeight });
     window.addEventListener('resize', handleResize);
     
-    if (window.electronAPI) {
-      window.electronAPI.onScreenshotData((data) => {
-        setDataUrl(data);
-      });
-    }
+    const unsubScreenshot = window.electronAPI?.onScreenshotData?.((data) => {
+      setDataUrl(data);
+    });
+    window.electronAPI?.requestScreenshotData?.();
     
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -27,6 +41,7 @@ const ScreenshotSelect: React.FC = () => {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
+      unsubScreenshot?.();
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('keydown', handleKeyDown);
     };
@@ -48,14 +63,7 @@ const ScreenshotSelect: React.FC = () => {
 
   const captureFullScreen = async () => {
     if (!dataUrl) return;
-    const settingsStr = localStorage.getItem('tesseradesk-settings');
-    let multiMode = false;
-    if (settingsStr) {
-      try {
-        const settings = JSON.parse(settingsStr);
-        multiMode = !!settings.multiScreenshot;
-      } catch (e) {}
-    }
+    const multiMode = isMultiScreenshotEnabled();
 
     // Always re-draw the raw (possibly DPI-scaled) dataUrl onto a canvas
     // that exactly matches the CSS viewport size so the editor gets a
@@ -117,15 +125,7 @@ const ScreenshotSelect: React.FC = () => {
     if (ctx) {
       ctx.drawImage(img, x, y, width, height, 0, 0, width, height);
       const croppedDataUrl = canvas.toDataURL('image/png');
-      
-      const settingsStr = localStorage.getItem('tesseradesk-settings');
-      let multiMode = false;
-      if (settingsStr) {
-        try {
-          const settings = JSON.parse(settingsStr);
-          multiMode = !!settings.multiScreenshot;
-        } catch (e) {}
-      }
+      const multiMode = isMultiScreenshotEnabled();
       
       window.electronAPI?.sendCroppedScreenshot(croppedDataUrl, multiMode);
     }
@@ -209,14 +209,16 @@ const ScreenshotSelect: React.FC = () => {
         <button 
           style={{ background: mode === 'rectangle' ? 'rgba(255,255,255,0.2)' : 'transparent', border: 'none', color: 'white', padding: '6px 12px', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
           onClick={(e) => { e.stopPropagation(); setMode('rectangle'); }}
-          title="Прямоугольник"
+          title={t(language as Lang, 'screenshotRect')}
+          aria-label={t(language as Lang, 'screenshotRect')}
         >
           <Square size={16} />
         </button>
         <button 
           style={{ background: mode === 'fullscreen' ? 'rgba(255,255,255,0.2)' : 'transparent', border: 'none', color: 'white', padding: '6px 12px', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
           onClick={(e) => { e.stopPropagation(); setMode('fullscreen'); }}
-          title="Весь экран"
+          title={t(language as Lang, 'screenshotFullScreen')}
+          aria-label={t(language as Lang, 'screenshotFullScreen')}
         >
           <Maximize size={16} />
         </button>
@@ -224,7 +226,8 @@ const ScreenshotSelect: React.FC = () => {
         <button 
           style={{ background: 'transparent', border: 'none', color: '#ff4444', padding: '6px 12px', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
           onClick={(e) => { e.stopPropagation(); window.electronAPI?.closePreviewWindow(); window.close(); }}
-          title="Отмена"
+          title={t(language as Lang, 'cancel')}
+          aria-label={t(language as Lang, 'cancel')}
         >
           <X size={16} />
         </button>

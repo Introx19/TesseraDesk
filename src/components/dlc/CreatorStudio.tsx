@@ -1,9 +1,22 @@
-import { useState, useEffect } from 'react';
-import { Package, Plus, Trash2, CheckCircle, AlertTriangle, Code, ShieldCheck, ShieldAlert, Download, Send } from 'lucide-react';
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { Package, Plus, Trash2, CheckCircle, AlertTriangle, Code, ShieldCheck, ShieldAlert, Download, Send, RefreshCw, Search, X, Copy, Check } from 'lucide-react';
 import '../../index.css';
 import { t, type Lang } from '../../i18n/texts';
 import { useSettings } from '../../contexts/SettingsContext';
 import { useModal } from '../../contexts/ModalContext';
+import { pluginFileUrl } from '../../utils/pluginUrl';
+import type { PluginManifest } from '../../types/global';
+import InfoButton from '../InfoButton';
+
+const MANIFEST_TEMPLATE = `{
+  "id": "my-cool-widget",
+  "name": "Cool Widget",
+  "version": "1.0.0",
+  "author": "Your Name",
+  "description": "Short description",
+  "main": "index.js",
+  "icon": "icon.png"
+}`;
 
 interface CreatorStudioProps {
   onPluginsChange?: () => void;
@@ -12,44 +25,107 @@ interface CreatorStudioProps {
 export default function CreatorStudio({ onPluginsChange }: CreatorStudioProps = {}) {
   const { language } = useSettings();
   const modal = useModal();
-  const tr = (key: any) => t(language as Lang, key);
+  const tr = (key: Parameters<typeof t>[1]) => t(language as Lang, key);
 
   const [activeTab, setActiveTab] = useState<'plugins' | 'dev'>('plugins');
-  const [plugins, setPlugins] = useState<any[]>([]);
+  const [plugins, setPlugins] = useState<PluginManifest[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [webhookStatus, setWebhookStatus] = useState<{type: 'success' | 'error', msg: string} | null>(null);
   const [showContactInput, setShowContactInput] = useState(false);
   const [contactText, setContactText] = useState('');
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
+  const [isInstalling, setIsInstalling] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [copiedTemplate, setCopiedTemplate] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+  const onPluginsChangeRef = useRef(onPluginsChange);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    onPluginsChangeRef.current = onPluginsChange;
+  }, [onPluginsChange]);
 
   const loadPlugins = async () => {
+    setIsRefreshing(true);
     try {
       const list = await window.electronAPI.getPlugins();
       setPlugins(list);
-      onPluginsChange?.();
+      onPluginsChangeRef.current?.();
     } catch (err) {
       console.error(err);
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  const filteredPlugins = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return plugins;
+    return plugins.filter((p) =>
+      p.name.toLowerCase().includes(q) ||
+      p.id.toLowerCase().includes(q) ||
+      (p.author || '').toLowerCase().includes(q) ||
+      (p.description || '').toLowerCase().includes(q)
+    );
+  }, [plugins, searchQuery]);
+
+  const handleCopyTemplate = async () => {
+    try {
+      await navigator.clipboard.writeText(MANIFEST_TEMPLATE);
+      setCopiedTemplate(true);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => setCopiedTemplate(false), 1500);
+    } catch {
+      // Clipboard may be unavailable in restricted contexts
     }
   };
 
   useEffect(() => {
-    loadPlugins();
+    let cancelled = false;
+    window.electronAPI.getPlugins()
+      .then((list) => {
+        if (!cancelled) {
+          setPlugins(list);
+          onPluginsChangeRef.current?.();
+        }
+      })
+      .catch((err) => {
+        console.error(err);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleInstall = async () => {
+    if (isInstalling) return;
+    setIsInstalling(true);
     try {
       setError(null);
-      const filePath = await window.electronAPI.selectFile([{ name: 'ZIP Archive', extensions: ['zip'] }]);
+      const filePath = await window.electronAPI.selectFile([{ name: tr('csZipFilter'), extensions: ['zip'] }]);
       if (filePath) {
         const res = await window.electronAPI.installPlugin(filePath);
         if (res.success) {
           await loadPlugins();
         } else {
-          setError(res.error || 'Installation failed');
+          setError(res.error || tr('csInstallFailed'));
         }
       }
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setIsInstalling(false);
     }
   };
 
@@ -146,36 +222,37 @@ By default, plugins are considered "Unverified". To remove the warning screen:
   const sendForVerification = async () => {
     try {
       setWebhookStatus(null);
-      const filePath = await window.electronAPI.selectFile([{ name: 'ZIP Archive', extensions: ['zip'] }]);
+      const filePath = await window.electronAPI.selectFile([{ name: tr('csZipFilter'), extensions: ['zip'] }]);
       if (filePath) {
         const verifyRes = await window.electronAPI.verifyPluginZip(filePath);
         if (!verifyRes.valid) {
-          setWebhookStatus({ type: 'error', msg: verifyRes.error || 'Invalid ZIP' });
+          setWebhookStatus({ type: 'error', msg: verifyRes.error || tr('csInvalidZip') });
           return;
         }
         setSelectedFile(filePath);
         setShowContactInput(true);
       }
-    } catch (e: any) {
-      setWebhookStatus({ type: 'error', msg: e.message });
+    } catch (e: unknown) {
+      setWebhookStatus({ type: 'error', msg: e instanceof Error ? e.message : String(e) });
     }
   };
 
   const confirmSend = async () => {
-    if (!selectedFile) return;
+    if (!selectedFile || isSending) return;
     if (!contactText.trim()) {
-      setWebhookStatus({ type: 'error', msg: tr('dlcContactEmptyError') as string });
+      setWebhookStatus({ type: 'error', msg: tr('dlcContactEmptyError') });
       return;
     }
-    
+
+    setIsSending(true);
     try {
       setShowContactInput(false);
       // PROXY URL: Замените 'tesseradesk-backend' на название вашего проекта в Vercel, если оно будет другим
       const PROXY_URL = 'https://tesseradesk-backend.vercel.app/api/plugin-submit';
       setWebhookStatus({ type: 'success', msg: tr('webhookSending') });
-      
+
       const res = await window.electronAPI.sendWebhook(PROXY_URL, selectedFile, contactText);
-      
+
       if (res.success) {
         setWebhookStatus({ type: 'success', msg: tr('webhookSuccess') });
         setContactText('');
@@ -183,22 +260,49 @@ By default, plugins are considered "Unverified". To remove the warning screen:
       } else {
         setWebhookStatus({ type: 'error', msg: tr('webhookError') + (res.error || `HTTP ${res.status} ${res.text}`) });
       }
-    } catch (e: any) {
-      setWebhookStatus({ type: 'error', msg: e.message });
+    } catch (e: unknown) {
+      setWebhookStatus({ type: 'error', msg: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setIsSending(false);
     }
   };
 
+  const selectedFileName = selectedFile ? selectedFile.split(/[\\/]/).pop() || selectedFile : '';
+
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', color: 'var(--text-main)', padding: '20px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', gap: '10px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <Package size={20} style={{ color: 'var(--accent)' }} />
+          <h2 style={{ margin: 0, fontSize: '1.2em', fontWeight: 700 }}>{tr('csTitle')}</h2>
+          <InfoButton text={tr('csInfo')} />
+        </div>
+        {activeTab === 'plugins' && (
+          <button
+            type="button"
+            onClick={loadPlugins}
+            disabled={isRefreshing}
+            className="action-btn outline"
+            style={{ padding: '6px 12px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85em' }}
+            title={tr('csRefresh')}
+          >
+            <RefreshCw size={14} className={isRefreshing ? 'spin' : undefined} />
+            <span>{tr('csRefresh')}</span>
+          </button>
+        )}
+      </div>
+
       <div style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
-        <button 
+        <button
+          type="button"
           onClick={() => setActiveTab('plugins')}
           className={`action-btn ${activeTab === 'plugins' ? 'active' : 'outline'}`}
           style={{ padding: '8px 16px', display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 auto', justifyContent: 'center' }}
         >
           <Package size={18}/> {tr('dlcMyPlugins')}
         </button>
-        <button 
+        <button
+          type="button"
           onClick={() => setActiveTab('dev')}
           className={`action-btn ${activeTab === 'dev' ? 'active' : 'outline'}`}
           style={{ padding: '8px 16px', display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 auto', justifyContent: 'center' }}
@@ -209,60 +313,116 @@ By default, plugins are considered "Unverified". To remove the warning screen:
 
       <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '15px' }}>
         {error && (
-          <div style={{ padding: '12px', borderRadius: '8px', background: 'rgba(239, 68, 68, 0.2)', color: '#ef4444', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '15px' }}>
-            <AlertTriangle size={18} /> {error}
+          <div style={{ padding: '12px', borderRadius: 'var(--radius-md)', background: 'var(--status-danger-bg)', color: 'var(--status-danger)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '5px' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <AlertTriangle size={18} /> {error}
+            </span>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              aria-label="Dismiss error"
+              style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', display: 'flex', padding: '2px' }}
+            >
+              <X size={16} />
+            </button>
           </div>
         )}
 
         {activeTab === 'plugins' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
-            <button 
+            <button
+              type="button"
               onClick={handleInstall}
+              disabled={isInstalling}
               className="action-btn outline"
-              style={{ width: '100%', padding: '20px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px', borderStyle: 'dashed', borderWidth: '2px', borderRadius: '8px' }}
+              style={{ width: '100%', padding: '20px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px', borderStyle: 'dashed', borderWidth: '2px', borderRadius: '8px', opacity: isInstalling ? 0.6 : 1 }}
             >
               <Plus size={24} />
-              <span style={{ fontWeight: 500 }}>{tr('dlcInstallBtn')}</span>
+              <span style={{ fontWeight: 500 }}>{isInstalling ? tr('csInstalling') : tr('dlcInstallBtn')}</span>
             </button>
 
-            {plugins.map(p => (
-              <div key={p.id} style={{ background: 'var(--bg-card)', border: '1px solid var(--glass-border)', borderRadius: '8px', padding: '15px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
-                  {p.icon ? (
-                    <img src={`plugin://${p.absolutePath}/${p.icon}`} style={{ width: '48px', height: '48px', borderRadius: '8px', objectFit: 'cover' }} alt="icon"/>
+            {plugins.length > 0 && (
+              <div style={{ position: 'relative' }}>
+                <Search size={15} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+                <input
+                  type="text"
+                  className="task-input"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={tr('csSearchPlaceholder')}
+                  aria-label={tr('csSearchPlaceholder')}
+                  style={{
+                    width: '100%',
+                    paddingLeft: '34px',
+                    paddingRight: searchQuery ? '32px' : '12px',
+                    background: 'var(--bg-card)',
+                    color: 'var(--text-main)',
+                    border: '1px solid var(--glass-border)',
+                    borderRadius: 'var(--radius-md)'
+                  }}
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', padding: '2px' }}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            )}
+
+            {filteredPlugins.map(p => (
+              <div key={p.id} style={{ background: 'var(--bg-card)', border: '1px solid var(--glass-border)', borderRadius: '8px', padding: '15px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '15px', minWidth: 0 }}>
+                  {p.icon && /\.(png|jpe?g|gif|webp|svg|ico)$/i.test(String(p.icon)) ? (
+                    <img src={pluginFileUrl(p.absolutePath, p.icon)} style={{ width: '48px', height: '48px', borderRadius: '8px', objectFit: 'cover', flexShrink: 0 }} alt="icon"/>
                   ) : (
-                    <div style={{ width: '48px', height: '48px', borderRadius: '8px', background: 'rgba(0,0,0,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <Package size={24} className="text-gray-400"/>
+                    <div style={{ width: '48px', height: '48px', borderRadius: '8px', background: 'rgba(0,0,0,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: 'var(--text-muted)' }}>
+                      <Package size={24} />
                     </div>
                   )}
-                  <div>
-                    <h3 style={{ fontWeight: 'bold', fontSize: '1.1em', display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 4px 0' }}>
-                      {p.name}
+                  <div style={{ minWidth: 0 }}>
+                    <h3 style={{ fontWeight: 'bold', fontSize: '1.1em', display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 4px 0', flexWrap: 'wrap' }}>
+                      <span>{p.name}</span>
+                      <span style={{ fontSize: '0.68em', padding: '2px 7px', background: 'var(--bg-main)', border: '1px solid var(--glass-border)', borderRadius: '6px', color: 'var(--text-muted)', fontFamily: 'monospace', fontWeight: 'normal' }}>
+                        {p.id}
+                      </span>
                       {p.isVerified ? (
-                        <span style={{ fontSize: '0.7em', padding: '2px 8px', background: 'rgba(34, 197, 94, 0.2)', color: '#22c55e', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 'normal' }} title={tr('dlcVerifiedBadge')}>
-                          <ShieldCheck size={12}/> Verified
+                        <span style={{ fontSize: '0.7em', padding: '2px 8px', background: 'var(--status-success-bg)', color: 'var(--status-success)', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 'normal' }} title={tr('dlcVerifiedBadge')}>
+                          <ShieldCheck size={12}/> {tr('csVerifiedShort')}
                         </span>
                       ) : (
-                        <span style={{ fontSize: '0.7em', padding: '2px 8px', background: 'rgba(234, 179, 8, 0.2)', color: '#eab308', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 'normal' }} title={tr('dlcUnverifiedBadge')}>
-                          <ShieldAlert size={12}/> Unverified
+                        <span style={{ fontSize: '0.7em', padding: '2px 8px', background: 'var(--status-warning-bg)', color: 'var(--status-warning)', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 'normal' }} title={tr('dlcUnverifiedBadge')}>
+                          <ShieldAlert size={12}/> {tr('csUnverifiedShort')}
                         </span>
                       )}
                     </h3>
-                    <p style={{ fontSize: '0.85em', color: 'var(--text-muted)', margin: '0' }}>v{p.version} | by {p.author}</p>
+                    <p style={{ fontSize: '0.85em', color: 'var(--text-muted)', margin: '0' }}>v{p.version} | {tr('csByAuthor')} {p.author}</p>
                     <p style={{ fontSize: '0.9em', marginTop: '4px', marginBottom: '0' }}>{p.description}</p>
                   </div>
                 </div>
-                <button 
+                <button
+                  type="button"
                   onClick={() => handleUninstall(p.folderName)}
                   className="icon-btn"
-                  style={{ color: '#ef4444', borderColor: 'transparent', background: 'transparent' }}
+                  style={{ color: 'var(--status-danger)', borderColor: 'transparent', background: 'transparent', flexShrink: 0 }}
                   title={tr('dlcDeleteTitle')}
+                  aria-label={tr('dlcDeleteTitle')}
                 >
                   <Trash2 size={20} />
                 </button>
               </div>
             ))}
-            
+
+            {plugins.length > 0 && filteredPlugins.length === 0 && (
+              <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-muted)' }}>
+                {tr('csNoMatches')}
+              </div>
+            )}
+
             {plugins.length === 0 && (
               <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)' }}>
                 <Package size={48} style={{ margin: '0 auto 15px auto', opacity: 0.2 }}/>
@@ -275,58 +435,147 @@ By default, plugins are considered "Unverified". To remove the warning screen:
         {activeTab === 'dev' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
             {webhookStatus && (
-              <div style={{ padding: '15px', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '10px', background: webhookStatus.type === 'error' ? 'rgba(239, 68, 68, 0.2)' : 'rgba(34, 197, 94, 0.2)', color: webhookStatus.type === 'error' ? '#ef4444' : '#22c55e' }}>
-                {webhookStatus.type === 'error' ? <AlertTriangle size={20} /> : <CheckCircle size={20} />}
-                {webhookStatus.msg}
+              <div style={{ padding: '15px', borderRadius: 'var(--radius-md)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', background: webhookStatus.type === 'error' ? 'var(--status-danger-bg)' : 'var(--status-success-bg)', color: webhookStatus.type === 'error' ? 'var(--status-danger)' : 'var(--status-success)' }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  {webhookStatus.type === 'error' ? <AlertTriangle size={20} /> : <CheckCircle size={20} />}
+                  {webhookStatus.msg}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setWebhookStatus(null)}
+                  aria-label="Dismiss status"
+                  style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', display: 'flex', padding: '2px' }}
+                >
+                  <X size={16} />
+                </button>
               </div>
             )}
 
             <div style={{ background: 'var(--bg-card)', border: '1px solid var(--glass-border)', borderRadius: '8px', padding: '20px' }}>
               <h2 style={{ fontSize: '1.2em', fontWeight: 'bold', margin: '0 0 15px 0', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <Code className="text-blue-500"/> {tr('dlcDocsTitle')}
+                <Code style={{ color: 'var(--accent)' }} /> {tr('dlcDocsTitle')}
               </h2>
               <p style={{ margin: '0 0 20px 0', opacity: 0.8, fontSize: '0.95em', lineHeight: '1.5' }}>
                 {tr('dlcDocsDesc')}
               </p>
-              
+
               {showContactInput ? (
                 <div style={{ background: 'var(--bg-card)', border: '1px solid var(--accent)', borderRadius: '8px', padding: '15px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {selectedFileName && (
+                    <div style={{ fontSize: '0.82em', color: 'var(--text-muted)' }}>
+                      {tr('csSelectedFile')} <strong style={{ color: 'var(--text-main)' }}>{selectedFileName}</strong>
+                    </div>
+                  )}
                   <p style={{ margin: 0, fontWeight: 'bold' }}>{tr('dlcContactPrompt')}</p>
-                  <input 
-                    type="text" 
-                    className="task-input" 
-                    placeholder={tr('dlcContactPlaceholder') as string}
-                    value={contactText} 
-                    onChange={e => setContactText(e.target.value)} 
+                  <input
+                    type="text"
+                    className="task-input"
+                    placeholder={tr('dlcContactPlaceholder')}
+                    value={contactText}
+                    onChange={e => setContactText(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        confirmSend();
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        setShowContactInput(false);
+                      }
+                    }}
                     autoFocus
                   />
                   <div style={{ display: 'flex', gap: '10px', marginTop: '5px' }}>
-                    <button className="action-btn outline" style={{ flex: 1 }} onClick={() => setShowContactInput(false)}>{tr('dlcCancelBtn')}</button>
-                    <button className="action-btn active" style={{ flex: 1 }} onClick={confirmSend}>{tr('dlcSendFileBtn')}</button>
+                    <button type="button" className="action-btn outline" style={{ flex: 1 }} onClick={() => setShowContactInput(false)}>{tr('dlcCancelBtn')}</button>
+                    <button type="button" className="action-btn active" style={{ flex: 1 }} disabled={isSending} onClick={confirmSend}>
+                      {isSending ? tr('csSending') : tr('dlcSendFileBtn')}
+                    </button>
                   </div>
                 </div>
               ) : (
-                <div className="flex flex-col gap-4">
-                  <button 
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <style>{`
+                    .cs-doc-btn, .cs-verify-btn {
+                      width: 100%;
+                      padding: 12px 16px;
+                      border-radius: 10px;
+                      display: flex;
+                      align-items: center;
+                      justify-content: center;
+                      gap: 8px;
+                      font-weight: 600;
+                      cursor: pointer;
+                      background: transparent;
+                      transition: background 0.18s ease, color 0.18s ease, transform 0.1s ease;
+                    }
+                    .cs-doc-btn {
+                      border: 1px solid var(--accent);
+                      color: var(--accent);
+                    }
+                    .cs-doc-btn:hover {
+                      background: var(--accent);
+                      color: #000;
+                    }
+                    .cs-verify-btn {
+                      border: 1px solid var(--status-success);
+                      color: var(--status-success);
+                    }
+                    .cs-verify-btn:hover:not(:disabled) {
+                      background: var(--status-success);
+                      color: #000;
+                    }
+                  `}</style>
+                  <button
+                    type="button"
                     onClick={downloadDocs}
-                    className="w-full px-4 py-3 rounded-xl bg-blue-500/10 text-blue-500 hover:bg-blue-500/20 font-medium flex items-center justify-center gap-2 transition-all border border-blue-500/20"
+                    className="cs-doc-btn"
                   >
-                    <Download size={20}/> {tr('dlcDownloadDocs')}
+                    <Download size={18}/> {tr('dlcDownloadDocs')}
                   </button>
-  
-                  <button 
+
+                  <button
+                    type="button"
                     onClick={sendForVerification}
-                    className="w-full px-4 py-3 rounded-xl bg-green-500/10 text-green-500 hover:bg-green-500/20 font-medium flex items-center justify-center gap-2 transition-all border border-green-500/20"
+                    disabled={isSending}
+                    className="cs-verify-btn"
+                    style={{ opacity: isSending ? 0.6 : 1, cursor: isSending ? 'default' : 'pointer' }}
                   >
-                    <Send size={20}/> {tr('dlcSendVerify')}
+                    <Send size={18}/> {isSending ? tr('csSending') : tr('dlcSendVerify')}
                   </button>
                 </div>
               )}
             </div>
 
             <div style={{ background: 'var(--bg-card)', border: '1px solid var(--glass-border)', borderRadius: '8px', padding: '20px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', gap: '10px' }}>
+                <h3 style={{ fontSize: '1.05em', fontWeight: 'bold', margin: 0 }}>{tr('csTemplateTitle')}</h3>
+                <button
+                  type="button"
+                  onClick={handleCopyTemplate}
+                  className="action-btn outline"
+                  style={{ padding: '5px 10px', fontSize: '0.82em', display: 'flex', alignItems: 'center', gap: '6px' }}
+                >
+                  {copiedTemplate ? <Check size={14} style={{ color: 'var(--status-success)' }} /> : <Copy size={14} />}
+                  <span>{copiedTemplate ? tr('csCopied') : tr('csCopyTemplate')}</span>
+                </button>
+              </div>
+              <pre style={{
+                margin: 0,
+                padding: '12px',
+                borderRadius: '8px',
+                background: 'var(--bg-main)',
+                border: '1px solid var(--glass-border)',
+                color: 'var(--text-main)',
+                fontSize: '0.82em',
+                fontFamily: 'monospace',
+                overflowX: 'auto'
+              }}>
+                {MANIFEST_TEMPLATE}
+              </pre>
+            </div>
+
+            <div style={{ background: 'var(--bg-card)', border: '1px solid var(--glass-border)', borderRadius: '8px', padding: '20px' }}>
               <h2 style={{ fontSize: '1.2em', fontWeight: 'bold', margin: '0 0 15px 0', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <CheckCircle className="text-green-500"/> {tr('dlcVerifiedTitle')}
+                <CheckCircle style={{ color: 'var(--status-success)' }} /> {tr('dlcVerifiedTitle')}
               </h2>
               <p style={{ margin: '0 0 15px 0', opacity: 0.8, fontSize: '0.9em', lineHeight: '1.5' }}>
                 {tr('dlcVerifiedDesc')}

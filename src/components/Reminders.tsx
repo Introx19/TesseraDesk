@@ -1,138 +1,245 @@
 import InfoButton from './InfoButton';
 import { useState, useEffect } from 'react';
-import { Trash2, Plus } from 'lucide-react';
+import { Trash2, Plus, Pencil } from 'lucide-react';
 import { useSettings } from '../contexts/SettingsContext';
 import { t, type Lang } from '../i18n/texts';
 import { useModal } from '../contexts/ModalContext';
+import DatePicker from './ui/DatePicker';
+import {
+  loadReminders,
+  updateReminders,
+  subscribeReminders,
+  formatLocalDateTimeInput,
+  snoozeReminderTime,
+  type Reminder,
+  type ReminderRepeat,
+} from '../utils/reminderStore';
 
-interface Reminder {
-  id: number;
-  text: string;
-  time: string; // YYYY-MM-DDTHH:MM
-  notified: boolean;
-}
-
+// Срабатыванием напоминаний занимается ReminderScheduler (он всегда запущен в главном окне),
+// поэтому этот компонент только отображает список и редактирует его.
 export default function Reminders() {
-  const { timerSound, volume, dndMode, language } = useSettings();
+  const { language } = useSettings();
   const modal = useModal();
-  const [reminders, setReminders] = useState<Reminder[]>(() => {
-    const saved = localStorage.getItem('tesseradesk-reminders');
-    return saved ? JSON.parse(saved) : [];
-  });
-  
+  const [reminders, setReminders] = useState<Reminder[]>(loadReminders);
+
   const [newText, setNewText] = useState('');
   const [newTime, setNewTime] = useState('');
+  const [newRepeat, setNewRepeat] = useState<ReminderRepeat>('none');
 
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editText, setEditText] = useState('');
+  const [editTime, setEditTime] = useState('');
+  const [editRepeat, setEditRepeat] = useState<ReminderRepeat>('none');
+
+  // Список обновляется, когда его меняет планировщик (напоминание сработало) или другое окно
   useEffect(() => {
-    localStorage.setItem('tesseradesk-reminders', JSON.stringify(reminders));
-  }, [reminders]);
-
-  useEffect(() => {
-    const checkInterval = setInterval(() => {
-      const now = new Date();
-      
-      setReminders(prev => {
-        let changed = false;
-        const mapped = prev.map(r => {
-          if (!r.notified && r.time) {
-            const reminderDate = new Date(r.time);
-            if (now >= reminderDate) {
-              changed = true;
-              if (window.electronAPI) {
-                window.electronAPI.showNotification(t(language as Lang, 'reminderAlertTitle'), r.text);
-              }
-              playAlarm();
-              return { ...r, notified: true };
-            }
-          }
-          return r;
-        });
-        return changed ? mapped : prev;
-      });
-    }, 15000);
-
-    return () => clearInterval(checkInterval);
+    return subscribeReminders(() => {
+      const next = loadReminders();
+      setReminders(next);
+      setEditingId((prev) => (prev !== null && !next.some((r) => r.id === prev) ? null : prev));
+    });
   }, []);
 
-  const playAlarm = () => {
-    let audio: HTMLAudioElement | null = null;
-    if (timerSound === 'bell') {
-       audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-    } else if (timerSound === 'digital') {
-       audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2861/2861-preview.mp3');
-    } else if (timerSound) {
-       audio = new Audio(`media:///${timerSound.replace(/\\/g, '/')}`);
+  const addReminder = async () => {
+    const text = newText.trim();
+    const time = newTime;
+    if (!text || !time) return;
+    const ts = new Date(time).getTime();
+    if (!Number.isNaN(ts) && ts < Date.now()) {
+      const ok = await modal.confirm(t(language as Lang, 'reminderInPastConfirm'));
+      if (!ok) return;
     }
-
-    if (audio && !dndMode) {
-      audio.volume = volume / 100;
-      audio.play().catch(e => console.log(e));
+    const item: Reminder = {
+      id: Date.now(),
+      text,
+      time,
+      notified: false,
+    };
+    if (newRepeat && newRepeat !== 'none') {
+      item.repeat = newRepeat;
     }
-  };
-
-  const addReminder = () => {
-    if (newText.trim() && newTime) {
-      setReminders(prev => [...prev, {
-        id: Date.now(),
-        text: newText.trim(),
-        time: newTime,
-        notified: false
-      }].sort((a, b) => a.time.localeCompare(b.time)));
-      setNewText('');
-      setNewTime('');
-    }
+    updateReminders((cur) => [...cur, item].sort((a, b) => a.time.localeCompare(b.time)));
+    setNewText('');
+    setNewTime('');
+    setNewRepeat('none');
   };
 
   const removeReminder = (id: number) => {
-    setReminders(prev => prev.filter(r => r.id !== id));
+    updateReminders((cur) => cur.filter((r) => r.id !== id));
+  };
+
+  const snoozeReminder = (id: number, minutes: number) => {
+    const nextTime = snoozeReminderTime(minutes);
+    updateReminders((cur) =>
+      cur
+        .map((r) => (r.id === id ? { ...r, time: nextTime, notified: false } : r))
+        .sort((a, b) => a.time.localeCompare(b.time))
+    );
+  };
+
+  const startEditing = (rem: Reminder) => {
+    setEditingId(rem.id);
+    setEditText(rem.text);
+    setEditTime(rem.time);
+    setEditRepeat(rem.repeat ?? 'none');
+  };
+
+  const cancelEditing = () => {
+    setEditingId(null);
+    setEditText('');
+    setEditTime('');
+    setEditRepeat('none');
+  };
+
+  const saveEditing = () => {
+    if (editingId === null) return;
+    const text = editText.trim();
+    const time = editTime;
+    if (!text || !time) return;
+
+    updateReminders((cur) =>
+      cur
+        .map((r) => {
+          if (r.id !== editingId) return r;
+          const updated: Reminder = {
+            ...r,
+            text,
+            time,
+            notified: false,
+          };
+          if (editRepeat && editRepeat !== 'none') {
+            updated.repeat = editRepeat;
+          } else {
+            delete updated.repeat;
+          }
+          return updated;
+        })
+        .sort((a, b) => a.time.localeCompare(b.time))
+    );
+    cancelEditing();
   };
 
   const renderDate = (timeStr: string) => {
     if (!timeStr) return '';
     if (!timeStr.includes('T')) return timeStr; // Legacy fallback
-    
+
     const d = new Date(timeStr);
     const isToday = new Date().toDateString() === d.toDateString();
-    const time = `${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`;
+    const time = `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
     if (isToday) return `${t(language as Lang, 'todayAt')}${time}`;
-    return `${d.getDate().toString().padStart(2,'0')}.${(d.getMonth()+1).toString().padStart(2,'0')} ${time}`;
+    return `${d.getDate().toString().padStart(2, '0')}.${(d.getMonth() + 1).toString().padStart(2, '0')} ${time}`;
+  };
+
+  const getRepeatLabel = (repeat?: ReminderRepeat) => {
+    switch (repeat) {
+      case 'daily':
+        return t(language as Lang, 'remRepeatDaily');
+      case 'weekdays':
+        return t(language as Lang, 'remRepeatWeekdays');
+      case 'weekly':
+        return t(language as Lang, 'remRepeatWeekly');
+      case 'monthly':
+        return t(language as Lang, 'remRepeatMonthly');
+      default:
+        return '';
+    }
   };
 
   return (
     <div className="panel" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
+      <div className="panel-header" style={{ marginBottom: '15px' }}>
         <div style={{ display: 'flex', alignItems: 'center' }}>
-            <h2 style={{ margin: 0 }}>{t(language as Lang, 'reminders')}</h2>
-            <InfoButton text={language === 'ru' ? 'Планировщик напоминаний с интеграцией всплывающих уведомлений.' : 'Scheduled reminder alerts with custom toast popups.'} />
-          </div>
+          <h2 style={{ margin: 0 }}>{t(language as Lang, 'reminders')}</h2>
+          <InfoButton text={t(language as Lang, 'remindersInfo')} />
+        </div>
         {reminders.length > 0 && (
-          <button 
-            className="win-btn close" 
-            onClick={async () => { if(await modal.confirm(t(language as Lang, 'clearRemindersConfirm'))) setReminders([]) }}
+          <button
+            className="win-btn close"
+            onClick={async () => {
+              if (await modal.confirm(t(language as Lang, 'clearRemindersConfirm'))) {
+                updateReminders(() => []);
+              }
+            }}
             title={t(language as Lang, 'clear')}
+            aria-label={t(language as Lang, 'clear')}
           >
             <Trash2 size={16} />
           </button>
         )}
       </div>
-      
-      <div style={{ display: 'flex', gap: '10px', marginBottom: '15px' }}>
-        <input 
-          type="datetime-local" 
-          className="task-input" 
+
+      <div style={{ display: 'flex', gap: '8px', marginBottom: '10px', flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          className="btn"
+          style={{ fontSize: '12px', padding: '4px 8px' }}
+          onClick={() => setNewTime(formatLocalDateTimeInput(new Date(Date.now() + 15 * 60_000)))}
+        >
+          {t(language as Lang, 'remQuick15m')}
+        </button>
+        <button
+          type="button"
+          className="btn"
+          style={{ fontSize: '12px', padding: '4px 8px' }}
+          onClick={() => setNewTime(formatLocalDateTimeInput(new Date(Date.now() + 60 * 60_000)))}
+        >
+          {t(language as Lang, 'remQuick1h')}
+        </button>
+        <button
+          type="button"
+          className="btn"
+          style={{ fontSize: '12px', padding: '4px 8px' }}
+          onClick={() => {
+            const d = new Date(Date.now());
+            d.setDate(d.getDate() + 1);
+            d.setHours(9, 0, 0, 0);
+            setNewTime(formatLocalDateTimeInput(d));
+          }}
+        >
+          {t(language as Lang, 'remQuickTomorrow9')}
+        </button>
+      </div>
+
+      <div style={{ display: 'flex', gap: '10px', marginBottom: '15px', flexWrap: 'wrap' }}>
+        <DatePicker
+          mode="datetime"
           value={newTime}
-          onChange={e => setNewTime(e.target.value)}
+          onChange={setNewTime}
+          ariaLabel={t(language as Lang, 'reminders')}
         />
-        <input 
-          type="text" 
-          className="task-input" 
-          style={{ flex: 1, minWidth: 0 }} 
-          placeholder={t(language as Lang, 'eventPlaceholder')} 
+        <select
+          className="task-input"
+          value={newRepeat}
+          onChange={(e) => setNewRepeat(e.target.value as ReminderRepeat)}
+          style={{ width: 'auto' }}
+          aria-label={t(language as Lang, 'remRepeatNone')}
+        >
+          <option value="none">{t(language as Lang, 'remRepeatNone')}</option>
+          <option value="daily">{t(language as Lang, 'remRepeatDaily')}</option>
+          <option value="weekdays">{t(language as Lang, 'remRepeatWeekdays')}</option>
+          <option value="weekly">{t(language as Lang, 'remRepeatWeekly')}</option>
+          <option value="monthly">{t(language as Lang, 'remRepeatMonthly')}</option>
+        </select>
+        <input
+          type="text"
+          className="task-input"
+          style={{ flex: 1, minWidth: '140px' }}
+          placeholder={t(language as Lang, 'eventPlaceholder')}
           value={newText}
-          onChange={e => setNewText(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && addReminder()}
+          onChange={(e) => setNewText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) void addReminder();
+          }}
         />
-        <button className="btn btn-primary" onClick={addReminder} style={{ padding: '8px', flexShrink: 0 }} title={t(language as Lang, 'add')}>
+        <button
+          className="btn btn-primary"
+          onClick={() => {
+            void addReminder();
+          }}
+          style={{ padding: '8px', flexShrink: 0 }}
+          title={t(language as Lang, 'add')}
+          aria-label={t(language as Lang, 'add')}
+        >
           <Plus size={18} />
         </button>
       </div>
@@ -143,29 +250,159 @@ export default function Reminders() {
             {t(language as Lang, 'noReminders')}
           </div>
         ) : (
-          reminders.map(rem => (
-            <div 
-              key={rem.id} 
-              style={{ 
-                display: 'flex', 
-                alignItems: 'center', 
-                background: 'var(--bg-card)', 
-                padding: '12px', 
-                borderRadius: '8px',
-                opacity: rem.notified ? 0.5 : 1
-              }}
-            >
-              <div style={{ fontWeight: 'bold', color: 'var(--accent)', marginRight: '15px' }}>
-                {renderDate(rem.time)}
+          reminders.map((rem) => {
+            const isEditing = editingId === rem.id;
+            if (isEditing) {
+              return (
+                <div
+                  key={rem.id}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px',
+                    background: 'var(--bg-card)',
+                    padding: '12px',
+                    borderRadius: '8px',
+                    border: '1px solid var(--accent)',
+                  }}
+                >
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    <DatePicker
+                      mode="datetime"
+                      value={editTime}
+                      onChange={setEditTime}
+                      ariaLabel={t(language as Lang, 'reminders')}
+                    />
+                    <select
+                      className="task-input"
+                      value={editRepeat}
+                      onChange={(e) => setEditRepeat(e.target.value as ReminderRepeat)}
+                      style={{ width: 'auto' }}
+                      aria-label={t(language as Lang, 'remRepeatNone')}
+                    >
+                      <option value="none">{t(language as Lang, 'remRepeatNone')}</option>
+                      <option value="daily">{t(language as Lang, 'remRepeatDaily')}</option>
+                      <option value="weekdays">{t(language as Lang, 'remRepeatWeekdays')}</option>
+                      <option value="weekly">{t(language as Lang, 'remRepeatWeekly')}</option>
+                      <option value="monthly">{t(language as Lang, 'remRepeatMonthly')}</option>
+                    </select>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <input
+                      type="text"
+                      className="task-input"
+                      style={{ flex: 1 }}
+                      value={editText}
+                      onChange={(e) => setEditText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.nativeEvent.isComposing) saveEditing();
+                        if (e.key === 'Escape') cancelEditing();
+                      }}
+                      placeholder={t(language as Lang, 'eventPlaceholder')}
+                      aria-label={t(language as Lang, 'remEdit')}
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={saveEditing}
+                      style={{ padding: '6px 12px' }}
+                      title={t(language as Lang, 'save')}
+                      aria-label={t(language as Lang, 'save')}
+                    >
+                      {t(language as Lang, 'save')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={cancelEditing}
+                      style={{ padding: '6px 12px' }}
+                      title={t(language as Lang, 'cancel')}
+                      aria-label={t(language as Lang, 'cancel')}
+                    >
+                      {t(language as Lang, 'cancel')}
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <div
+                key={rem.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  background: 'var(--bg-card)',
+                  padding: '12px',
+                  borderRadius: '8px',
+                  opacity: rem.notified ? 0.5 : 1,
+                  gap: '10px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ fontWeight: 'bold', color: 'var(--accent)', minWidth: '90px' }}>
+                  {renderDate(rem.time)}
+                  {rem.repeat && rem.repeat !== 'none' && (
+                    <span style={{ fontSize: '11px', display: 'block', opacity: 0.85, fontWeight: 'normal' }}>
+                      {getRepeatLabel(rem.repeat)}
+                    </span>
+                  )}
+                </div>
+                <div style={{ flex: 1, minWidth: '120px', textDecoration: rem.notified ? 'line-through' : 'none' }}>
+                  {rem.text}
+                </div>
+                <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ fontSize: '11px', padding: '2px 6px' }}
+                    onClick={() => snoozeReminder(rem.id, 5)}
+                    title={`${t(language as Lang, 'remSnoozeTitle')} ${t(language as Lang, 'remSnooze5')}`}
+                    aria-label={`${t(language as Lang, 'remSnoozeTitle')} ${t(language as Lang, 'remSnooze5')}`}
+                  >
+                    {t(language as Lang, 'remSnooze5')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ fontSize: '11px', padding: '2px 6px' }}
+                    onClick={() => snoozeReminder(rem.id, 15)}
+                    title={`${t(language as Lang, 'remSnoozeTitle')} ${t(language as Lang, 'remSnooze15')}`}
+                    aria-label={`${t(language as Lang, 'remSnoozeTitle')} ${t(language as Lang, 'remSnooze15')}`}
+                  >
+                    {t(language as Lang, 'remSnooze15')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ fontSize: '11px', padding: '2px 6px' }}
+                    onClick={() => snoozeReminder(rem.id, 60)}
+                    title={`${t(language as Lang, 'remSnoozeTitle')} ${t(language as Lang, 'remSnooze60')}`}
+                    aria-label={`${t(language as Lang, 'remSnoozeTitle')} ${t(language as Lang, 'remSnooze60')}`}
+                  >
+                    {t(language as Lang, 'remSnooze60')}
+                  </button>
+                </div>
+                <button
+                  className="win-btn"
+                  onClick={() => startEditing(rem)}
+                  title={t(language as Lang, 'remEdit')}
+                  aria-label={t(language as Lang, 'remEdit')}
+                >
+                  <Pencil size={16} />
+                </button>
+                <button
+                  className="win-btn close"
+                  onClick={() => removeReminder(rem.id)}
+                  title={t(language as Lang, 'remove')}
+                  aria-label={t(language as Lang, 'remove')}
+                >
+                  <Trash2 size={16} />
+                </button>
               </div>
-              <div style={{ flex: 1, textDecoration: rem.notified ? 'line-through' : 'none' }}>
-                {rem.text}
-              </div>
-              <button className="win-btn close" onClick={() => removeReminder(rem.id)}>
-                <Trash2 size={16} />
-              </button>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </div>

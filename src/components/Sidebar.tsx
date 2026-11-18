@@ -6,15 +6,16 @@ import {
   StickyNote, FlaskConical, LineChart, BookOpen, FunctionSquare, Scale, 
   Globe, Terminal, MousePointerClick, Coins, Keyboard, Sparkles, Code2, 
   Scissors, Palette, LayoutGrid, ChevronsUp, Moon, Droplet, ChevronDown, 
-  Settings as SettingsIcon, PanelRightClose, Minus, X 
+  Settings as SettingsIcon, PanelRightClose, Minus, X, type LucideIcon
 } from 'lucide-react';
+import type { PluginManifest } from '../types/global';
 
 interface SidebarProps {
   isCompact: boolean;
   isMini: boolean;
   miniAnimating: boolean;
   activeTab: string;
-  plugins: any[];
+  plugins: PluginManifest[];
   openToolOption: (tool: string) => void;
   toggleMini: () => void;
   toggleCompact: () => void;
@@ -34,6 +35,10 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [dragOverTarget, setDragOverTarget] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const dragStarted = useRef<boolean>(false);
+
+  const isToolActive = (id: string): boolean =>
+    Object.prototype.hasOwnProperty.call(activeTools, id) &&
+    activeTools[id as keyof typeof activeTools];
 
   const [showOpacitySlider, setShowOpacitySlider] = useState(false);
   const opacityMenuRef = useRef<HTMLDivElement>(null);
@@ -72,7 +77,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       onDrop={(e) => {
         e.preventDefault();
         const toolId = e.dataTransfer.getData('text/plain');
-        if (toolId && (activeTools as any)[toolId]) {
+        if (toolId && isToolActive(toolId)) {
           if (!pinnedTools[toolId]) {
             updateSettings({
               pinnedTools: {
@@ -90,13 +95,22 @@ const Sidebar: React.FC<SidebarProps> = ({
           <button
             className="compact-mini-btn"
             onClick={toggleMini}
-            title="Свернуть в квадратик"
+            title={t(language as Lang, 'collapseToMini')}
+            aria-label={t(language as Lang, 'collapseToMini')}
           >
             <ChevronsUp size={13} />
           </button>
         )}
 
-        <div id="nav-library" className={`nav-item ${activeTab === 'library' && !isCompact ? 'active' : ''}`} onClick={() => openToolOption('library')} title={language === 'ru' ? 'Библиотека DLC' : 'DLC Library'}><LayoutGrid size={20} /></div>
+        <div
+          id="nav-library"
+          className={`nav-item ${activeTab === 'library' && !isCompact ? 'active' : ''}`}
+          onClick={() => openToolOption('library')}
+          title={t(language as Lang, 'dlcLibrary')}
+          aria-label={t(language as Lang, 'dlcLibrary')}
+        >
+          <LayoutGrid size={20} />
+        </div>
         <div style={{ width: '30px', height: '1px', background: 'var(--glass-border)', margin: '5px auto' }}></div>
       </div>
       
@@ -104,11 +118,11 @@ const Sidebar: React.FC<SidebarProps> = ({
         {pinnedOrder.filter(id => id !== 'screenshot' && id !== 'paint').map(toolId => {
           const isPluginTool = toolId.startsWith('plugin-');
           const isCreatorStudio = toolId === 'creatorStudio';
-          const isActiveTool = isPluginTool || isCreatorStudio || (activeTools as any)[toolId];
+          const isActiveTool = isPluginTool || isCreatorStudio || isToolActive(toolId);
           if (!isActiveTool || !pinnedTools[toolId]) return null;
 
           const isActive = activeTab === toolId && !isCompact;
-          let IconComponent: any = null;
+          let IconComponent: LucideIcon | null = null;
           let title = '';
           let onClickAction = () => openToolOption(toolId);
 
@@ -131,13 +145,13 @@ const Sidebar: React.FC<SidebarProps> = ({
               case 'formulas': IconComponent = BookOpen; title = t(language as Lang, 'formulas'); break;
               case 'integrals': IconComponent = FunctionSquare; title = t(language as Lang, 'integrals'); break;
               case 'converter': IconComponent = Scale; title = t(language as Lang, 'converter'); break;
-              case 'worldClock': IconComponent = Globe; title = t(language as Lang, 'dlc_worldClock_name' as any); break;
-              case 'devTools': IconComponent = Terminal; title = t(language as Lang, 'dlc_devTools_name' as any); break;
+              case 'worldClock': IconComponent = Globe; title = t(language as Lang, 'dlc_worldClock_name'); break;
+              case 'devTools': IconComponent = Terminal; title = t(language as Lang, 'dlc_devTools_name'); break;
               case 'autoclicker': IconComponent = MousePointerClick; title = t(language as Lang, 'autoclicker'); break;
-              case 'numismatics': IconComponent = Coins; title = t(language as Lang, 'numismatics_title' as any) || 'Numismatics'; break;
+              case 'numismatics': IconComponent = Coins; title = t(language as Lang, 'numismatics_title') || 'Numismatics'; break;
               case 'humanTyper': IconComponent = Keyboard; title = 'Human Typer'; break;
               case 'superHumanizer': IconComponent = Sparkles; title = 'Super Humanizer'; break;
-              case 'creatorStudio': IconComponent = Code2; title = 'Creator Studio'; break;
+              case 'creatorStudio': IconComponent = Code2; title = t(language as Lang, 'creatorStudio'); break;
               case 'screenshot': IconComponent = Scissors; title = t(language as Lang, 'screenshot'); onClickAction = takeScreenshot; break;
               case 'paint': IconComponent = Palette; title = t(language as Lang, 'paint'); onClickAction = openPaint; break;
             }
@@ -155,6 +169,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 className={`nav-item ${isActive ? 'active' : ''} ${draggingId === toolId ? 'dragging' : ''}`} 
                 onClick={onClickAction} 
                 title={title}
+                aria-label={title}
                 draggable
                 onDragStart={(e) => {
                   dragStarted.current = true;
@@ -164,8 +179,12 @@ const Sidebar: React.FC<SidebarProps> = ({
                   const ghost = document.createElement('div');
                   ghost.style.cssText = 'width:36px;height:36px;background:var(--accent);opacity:0.5;border-radius:10px;position:fixed;top:-100px';
                   document.body.appendChild(ghost);
-                  e.dataTransfer.setDragImage(ghost, 18, 18);
-                  setTimeout(() => document.body.removeChild(ghost), 0);
+                  if (typeof e.dataTransfer.setDragImage === 'function') {
+                    e.dataTransfer.setDragImage(ghost, 18, 18);
+                  }
+                  setTimeout(() => {
+                    if (ghost.parentNode) document.body.removeChild(ghost);
+                  }, 0);
                 }}
                 onDragEnd={() => {
                   setDraggingId(null);
@@ -184,7 +203,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                   e.stopPropagation();
                   setDragOverTarget(null);
                   const sourceId = e.dataTransfer.getData('text/plain');
-                  if (sourceId && sourceId !== toolId && (activeTools as any)[sourceId]) {
+                  const isSourceActive = sourceId.startsWith('plugin-') || sourceId === 'creatorStudio' || isToolActive(sourceId);
+                  if (sourceId && sourceId !== toolId && isSourceActive) {
                     const newOrder = [...pinnedOrder];
                     
                     if (!pinnedTools[sourceId]) {
@@ -223,14 +243,26 @@ const Sidebar: React.FC<SidebarProps> = ({
             <div style={{ width: '30px', height: '1px', background: 'var(--glass-border)', margin: '5px 0' }}></div>
             {(activeTools.screenshot && pinnedTools.screenshot) && (
               <div key="screenshot" style={{ width: '100%', display: 'flex', justifyContent: 'center', flexShrink: 0 }}>
-                <div id="nav-screenshot" className={`nav-item ${(activeTab as string) === 'screenshot' ? 'active' : ''}`} onClick={takeScreenshot} title={t(language as Lang, 'screenshot')}>
+                <div
+                  id="nav-screenshot"
+                  className={`nav-item ${(activeTab as string) === 'screenshot' ? 'active' : ''}`}
+                  onClick={takeScreenshot}
+                  title={t(language as Lang, 'screenshot')}
+                  aria-label={t(language as Lang, 'screenshot')}
+                >
                   <Scissors size={18} />
                 </div>
               </div>
             )}
             {(activeTools.paint && pinnedTools.paint) && (
               <div key="paint" style={{ width: '100%', display: 'flex', justifyContent: 'center', flexShrink: 0 }}>
-                <div id="nav-paint" className={`nav-item ${(activeTab as string) === 'paint' ? 'active' : ''}`} onClick={openPaint} title={t(language as Lang, 'paint')}>
+                <div
+                  id="nav-paint"
+                  className={`nav-item ${(activeTab as string) === 'paint' ? 'active' : ''}`}
+                  onClick={openPaint}
+                  title={t(language as Lang, 'paint')}
+                  aria-label={t(language as Lang, 'paint')}
+                >
                   <Palette size={18} />
                 </div>
               </div>
@@ -241,7 +273,16 @@ const Sidebar: React.FC<SidebarProps> = ({
         {!isCompact && (
           <>
             <div style={{ width: '30px', height: '1px', background: 'var(--glass-border)', margin: '5px 0' }}></div>
-            <div id="nav-dnd" className={`nav-item ${dndMode ? 'active' : ''}`} style={{ flexShrink: 0 }} onClick={() => updateSettings({ dndMode: !dndMode })} title={dndMode ? t(language as Lang, 'dndOn') : t(language as Lang, 'dndOff')}><Moon size={18} /></div>
+            <div
+              id="nav-dnd"
+              className={`nav-item ${dndMode ? 'active' : ''}`}
+              style={{ flexShrink: 0 }}
+              onClick={() => updateSettings({ dndMode: !dndMode })}
+              title={dndMode ? t(language as Lang, 'dndOn') : t(language as Lang, 'dndOff')}
+              aria-label={dndMode ? t(language as Lang, 'dndOn') : t(language as Lang, 'dndOff')}
+            >
+              <Moon size={18} />
+            </div>
             
             <div style={{ position: 'relative' }}>
               <div 
@@ -250,6 +291,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 onClick={() => setIsOpaque(!isOpaque)} 
                 onContextMenu={(e) => { e.preventDefault(); setShowOpacitySlider(!showOpacitySlider); }}
                 title={t(language as Lang, 'opacity')}
+                aria-label={t(language as Lang, 'opacity')}
                 style={{ position: 'relative', flexShrink: 0 }}
               >
                 <Droplet size={20} />
@@ -278,7 +320,16 @@ const Sidebar: React.FC<SidebarProps> = ({
               )}
             </div>
             
-            <div id="nav-settings" className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`} style={{ flexShrink: 0 }} onClick={() => openToolOption('settings')} title={t(language as Lang, 'settings')}><SettingsIcon size={20} /></div>
+            <div
+              id="nav-settings"
+              className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`}
+              style={{ flexShrink: 0 }}
+              onClick={() => openToolOption('settings')}
+              title={t(language as Lang, 'settings')}
+              aria-label={t(language as Lang, 'settings')}
+            >
+              <SettingsIcon size={20} />
+            </div>
           </>
         )}
       </div>
@@ -297,13 +348,31 @@ const Sidebar: React.FC<SidebarProps> = ({
           background: 'transparent',
           borderTop: '1px solid var(--glass-border)'
         }}>
-          <button className="win-btn" onClick={toggleCompact} title={t(language as Lang, 'expand')} style={{ width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <button
+            className="win-btn"
+            onClick={toggleCompact}
+            title={t(language as Lang, 'expand')}
+            aria-label={t(language as Lang, 'expand')}
+            style={{ width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+          >
             <PanelRightClose size={16} />
           </button>
-          <button className="win-btn minimize" onClick={() => window.electronAPI?.windowMinimize()} style={{ width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center' }} title="Minimize">
+          <button
+            className="win-btn minimize"
+            onClick={() => window.electronAPI?.windowMinimize()}
+            style={{ width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            title={t(language as Lang, 'minimizeWindow')}
+            aria-label={t(language as Lang, 'minimizeWindow')}
+          >
             <Minus size={14} />
           </button>
-          <button className="win-btn close" onClick={() => window.electronAPI?.windowClose()} style={{ width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center' }} title={t(language as Lang, 'close')}>
+          <button
+            className="win-btn close"
+            onClick={() => window.electronAPI?.windowClose()}
+            style={{ width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            title={t(language as Lang, 'close')}
+            aria-label={t(language as Lang, 'close')}
+          >
             <X size={14} />
           </button>
         </div>

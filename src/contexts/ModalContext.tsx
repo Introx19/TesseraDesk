@@ -90,6 +90,7 @@ export const ModalProvider = ({ children }: { children: ReactNode }) => {
   );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components -- Context file co-exports hook/defaults alongside Provider
 export const useModal = () => {
   const context = useContext(ModalContext);
   if (!context) {

@@ -3,9 +3,12 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
+import type { FileFilter, ShortcutsConfig } from '../../src/types/global';
 import { appState } from './state';
 import { openToolWin } from './windowManager';
 import { takeScreenshot } from './screenshotManager';
+import { allowMediaFilePath, isAllowedMediaPath } from './pathGuards';
+import { et } from '../i18n';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -67,19 +70,41 @@ export function showCustomNotification(title: string, body: string, image?: stri
   }, 6000);
 }
 
-let currentShortcuts: any = {};
+let currentShortcuts: Partial<ShortcutsConfig> = {};
 let currentScreenshotDelay = 0;
 let tray: Tray | null = null;
 
 export function initSystemHandlers() {
-  ipcMain.handle('get-app-version', () => app.getVersion());
+  ipcMain.handle('get-app-version', () => {
+    try {
+      const pkgPath = path.join(app.getAppPath(), 'package.json');
+      if (fs.existsSync(pkgPath)) {
+        const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
+        if (typeof pkg.version === 'string' && pkg.version.trim()) {
+          return pkg.version.trim();
+        }
+      }
+    } catch {
+      // Fallback to Electron's app.getVersion()
+    }
+    return app.getVersion();
+  });
 
-  ipcMain.handle('kill-port', async (event, port) => {
-    if (!/^\d+$/.test(String(port))) return { success: false, message: 'Invalid port number.' };
+  // Полный перезапуск приложения после восстановления бэкапа: открытые отдельные окна держат старое состояние
+  // и могли бы перезаписать восстановленные данные
+  ipcMain.on('relaunch-app', () => {
+    // Флаг «реальный выход»: иначе главное окно при закрытии только прячется в трей
+    appState.isQuitting = true;
+    app.relaunch();
+    app.exit(0);
+  });
+
+  ipcMain.handle('kill-port', async (_event, port: number) => {
+    if (!/^\d+$/.test(String(port))) return { success: false, message: et('portInvalid') };
     return new Promise((resolve) => {
-      exec(`netstat -ano | findstr :${port}`, (error, stdout, stderr) => {
+      exec(`netstat -ano | findstr :${port}`, (error, stdout) => {
         if (error || !stdout) {
-          return resolve({ success: false, message: `Порт ${port} свободен или не найден.` });
+          return resolve({ success: false, message: et('portFree', { port }) });
         }
         
         const lines = stdout.trim().split('\n');
@@ -92,31 +117,35 @@ export function initSystemHandlers() {
         const pid = parts[parts.length - 1];
 
         if (!pid || pid === '0') {
-          return resolve({ success: false, message: `Не удалось определить PID для порта ${port}.` });
+          return resolve({ success: false, message: et('portNoPid', { port }) });
         }
 
-        exec(`taskkill /F /PID ${pid}`, (killErr, killOut, killStderr) => {
+        exec(`taskkill /F /PID ${pid}`, (killErr, _killOut, killStderr) => {
           if (killErr) {
-            return resolve({ success: false, message: `Ошибка при закрытии процесса (PID ${pid}): ${killStderr || killErr.message}` });
+            return resolve({ success: false, message: et('portKillError', { pid, error: killStderr || killErr.message }) });
           }
-          resolve({ success: true, message: `Процесс с PID ${pid} успешно закрыт.` });
+          resolve({ success: true, message: et('portKilled', { pid }) });
         });
       });
     });
   });
 
-  ipcMain.handle('select-file', async (event, filters) => {
+  ipcMain.handle('select-file', async (_event, filters: FileFilter[]) => {
     const result = await dialog.showOpenDialog({
       properties: ['openFile'],
       filters: filters
     });
     if (!result.canceled && result.filePaths.length > 0) {
-      return result.filePaths[0];
+      const chosen = result.filePaths[0];
+      if (isAllowedMediaPath(chosen)) {
+        allowMediaFilePath(chosen, path.join(app.getPath('userData'), 'allowed-media.json'));
+      }
+      return chosen;
     }
     return null;
   });
 
-  ipcMain.handle('select-folder', async (event) => {
+  ipcMain.handle('select-folder', async () => {
     const result = await dialog.showOpenDialog({
       properties: ['openDirectory']
     });
@@ -126,7 +155,7 @@ export function initSystemHandlers() {
     return null;
   });
 
-  ipcMain.on('force-resize-window', (event, width, height) => {
+  ipcMain.on('force-resize-window', (event, width: number, height: number) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (win && !win.isDestroyed()) {
       win.setMinimumSize(width, height);
@@ -134,7 +163,7 @@ export function initSystemHandlers() {
     }
   });
 
-  ipcMain.on('update-shortcuts', (event, shortcuts, multiScreenshot, fastScreenshot, screenshotDelay) => {
+  ipcMain.on('update-shortcuts', (_event, shortcuts: ShortcutsConfig, multiScreenshot: boolean, fastScreenshot?: boolean, screenshotDelay?: number) => {
     try {
       currentScreenshotDelay = screenshotDelay || 0;
       if (currentShortcuts.toggleApp) globalShortcut.unregister(currentShortcuts.toggleApp);
@@ -146,7 +175,13 @@ export function initSystemHandlers() {
       
       if (shortcuts.toggleApp) {
         globalShortcut.register(shortcuts.toggleApp, () => {
-          if (appState.mainWindow) appState.mainWindow.isVisible() ? appState.mainWindow.hide() : appState.mainWindow.show();
+          if (appState.mainWindow) {
+            if (appState.mainWindow.isVisible()) {
+              appState.mainWindow.hide();
+            } else {
+              appState.mainWindow.show();
+            }
+          }
         });
       }
       if (shortcuts.openCalc) {
@@ -190,39 +225,55 @@ export function initSystemHandlers() {
     }
   });
 
-  ipcMain.on('show-notification', (event, title, body, image) => {
+  ipcMain.on('show-notification', (_event, title: string, body: string, image?: string) => {
     showCustomNotification(title, body, image);
   });
 
-  ipcMain.on('set-startup-mode', (event, runAtStartup) => {
+  ipcMain.on('set-startup-mode', (_event, runAtStartup: boolean) => {
     app.setLoginItemSettings({
       openAtLogin: runAtStartup,
       path: process.execPath
     });
   });
 
-  ipcMain.on('open-external', (event, url) => {
+  ipcMain.on('set-language', (_event, lang: unknown) => {
+    if (lang === 'en' || lang === 'ru') {
+      appState.language = lang;
+      updateTrayMenu();
+    }
+  });
+
+  ipcMain.on('open-external', (_event, url: string) => {
     shell.openExternal(url);
   });
+}
+
+export function updateTrayMenu() {
+  if (!tray || tray.isDestroyed()) return;
+  const contextMenu = Menu.buildFromTemplate([
+    {
+      label: et('trayOpen'),
+      click: () => {
+        appState.mainWindow?.show();
+      },
+    },
+    { type: 'separator' },
+    {
+      label: et('trayQuit'),
+      click: () => {
+        app.exit();
+      },
+    },
+  ]);
+  tray.setContextMenu(contextMenu);
 }
 
 export function initTray() {
   const iconPath = path.join(process.env.VITE_PUBLIC || '', 'icon.png');
   const trayIcon = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
   tray = new Tray(trayIcon);
-  
-  const contextMenu = Menu.buildFromTemplate([
-    { label: 'Открыть TesseraDesk', click: () => {
-        appState.mainWindow?.show();
-    }},
-    { type: 'separator' },
-    { label: 'Выход', click: () => {
-        app.exit();
-    }}
-  ]);
-  
   tray.setToolTip('TesseraDesk');
-  tray.setContextMenu(contextMenu);
+  updateTrayMenu();
   tray.on('click', () => {
     appState.mainWindow?.show();
   });

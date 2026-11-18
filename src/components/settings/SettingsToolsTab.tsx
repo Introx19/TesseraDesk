@@ -1,9 +1,19 @@
 import React from 'react';
 import { useSettings } from '../../contexts/SettingsContext';
 import { t, type Lang } from '../../i18n/texts';
+import Dropdown from '../ui/Dropdown';
+
+// «1 секунда», «2 секунды», «5 секунд»: правильная форма по языку (вместо захардкоженных русских строк)
+const formatSeconds = (lang: Lang, n: number): string => {
+  const category = new Intl.PluralRules(lang === 'ru' ? 'ru' : 'en').select(n);
+  const key = category === 'one' ? 'toolsSecondOne' : category === 'few' ? 'toolsSecondFew' : 'toolsSecondMany';
+  return `${n} ${t(lang, key)}`;
+};
+
+const SCREENSHOT_DELAYS = [1, 2, 3, 4, 5, 10];
 
 const SettingsToolsTab: React.FC = () => {
-  const { pomodoroEnabled, pomodoroWork, pomodoroBreak, multiScreenshot, fastScreenshot, saveFastScreenshotDisk, updateSettings, language } = useSettings();
+  const { pomodoroEnabled, pomodoroWork, pomodoroBreak, multiScreenshot, fastScreenshot, saveFastScreenshotDisk, customScreenshotFolder, screenshotDelay, updateSettings, language } = useSettings();
 
   return (
     <div className="settings-section" style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
@@ -42,7 +52,7 @@ const SettingsToolsTab: React.FC = () => {
         </div>
       </div>
       
-      <h3 style={{marginTop: '20px', marginBottom: '10px'}}>{t(language as Lang, 'screenshots') || 'Настройки скриншотов'}</h3>
+      <h3 style={{marginTop: '20px', marginBottom: '10px'}}>{t(language as Lang, 'screenshots')}</h3>
       <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', marginBottom: '10px' }}>
         <input 
           type="checkbox" 
@@ -65,9 +75,9 @@ const SettingsToolsTab: React.FC = () => {
 
       <div className="setting-item" style={{ marginBottom: '15px' }}>
         <div>
-          <div style={{ fontWeight: 500, color: 'var(--text-main)' }}>{t(language as Lang, 'saveFastScreenshotDisk') || 'Сохранять быстрые скриншоты на диск'}</div>
+          <div style={{ fontWeight: 500, color: 'var(--text-main)' }}>{t(language as Lang, 'saveFastScreenshotDisk')}</div>
           <div style={{ fontSize: '0.85em', color: 'var(--text-muted)', marginTop: 4 }}>
-            {t(language as Lang, 'saveFastScreenshotDiskDesc') || 'Автоматически сохранять полноэкранные скриншоты в папку Загрузки'}
+            {t(language as Lang, 'saveFastScreenshotDiskDesc')}
           </div>
         </div>
         <label className="toggle">
@@ -79,37 +89,35 @@ const SettingsToolsTab: React.FC = () => {
       {saveFastScreenshotDisk && (
         <div className="setting-item" style={{ marginBottom: '15px', paddingLeft: '15px', borderLeft: '2px solid var(--accent)' }}>
           <div>
-            <div style={{ fontWeight: 500, color: 'var(--text-main)' }}>{language === 'ru' ? 'Папка для сохранения' : 'Save folder'}</div>
+            <div style={{ fontWeight: 500, color: 'var(--text-main)' }}>{t(language as Lang, 'toolsSaveFolder')}</div>
             <div style={{ fontSize: '0.85em', color: 'var(--text-muted)', marginTop: 4 }}>
-              {useSettings().customScreenshotFolder || (language === 'ru' ? 'По умолчанию (Загрузки/TesseraDesk)' : 'Default (Downloads/TesseraDesk)')}
+              {customScreenshotFolder || t(language as Lang, 'toolsDefaultFolder')}
             </div>
           </div>
           <button className="action-btn outline" onClick={async () => {
             const folder = await window.electronAPI?.selectFolder();
             if (folder) updateSettings({ customScreenshotFolder: folder });
           }}>
-            {language === 'ru' ? 'Выбрать' : 'Select'}
+            {t(language as Lang, 'toolsSelectFolder')}
           </button>
         </div>
       )}
 
       <div style={{ display: 'flex', gap: '15px', alignItems: 'center', marginBottom: '15px' }}>
         <div>
-          <label style={{ display: 'block', fontSize: '0.9em', color: 'var(--text-muted)', marginBottom: '5px' }}>Задержка (Таймер)</label>
-          <select 
-             className="task-input" 
-             style={{ width: '120px' }} 
-             value={useSettings().screenshotDelay || 0} 
-             onChange={e => updateSettings({ screenshotDelay: parseInt(e.target.value) || 0 })} 
-          >
-            <option value={0}>Без задержки</option>
-            <option value={1}>1 секунда</option>
-            <option value={2}>2 секунды</option>
-            <option value={3}>3 секунды</option>
-            <option value={4}>4 секунды</option>
-            <option value={5}>5 секунд</option>
-            <option value={10}>10 секунд</option>
-          </select>
+          <label style={{ display: 'block', fontSize: '0.9em', color: 'var(--text-muted)', marginBottom: '5px' }}>{t(language as Lang, 'toolsScreenshotDelay')}</label>
+          <Dropdown
+            style={{ width: '160px' }}
+            value={String(screenshotDelay || 0)}
+            onChange={(v) => updateSettings({ screenshotDelay: parseInt(v, 10) || 0 })}
+            options={[
+              { value: '0', label: t(language as Lang, 'toolsNoDelay') },
+              ...SCREENSHOT_DELAYS.map((n) => ({
+                value: String(n),
+                label: formatSeconds(language as Lang, n),
+              })),
+            ]}
+          />
         </div>
       </div>
     </div>

@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useSettings } from '../contexts/SettingsContext';
 import { Palette, Volume2, Keyboard, PenTool, Package, Info, Database } from 'lucide-react';
 import { t, type Lang } from '../i18n/texts';
+import { useWindowSize } from '../hooks/useWindowSize';
 
 import SettingsInterfaceTab from './settings/SettingsInterfaceTab';
 import SettingsSoundTab from './settings/SettingsSoundTab';
@@ -11,51 +12,69 @@ import SettingsDLCTab from './settings/SettingsDLCTab';
 import SettingsDataTab from './settings/SettingsDataTab';
 import SettingsAboutTab from './settings/SettingsAboutTab';
 
+type SettingsTabId = 'interface' | 'sound' | 'hotkeys' | 'tools' | 'dlc' | 'data' | 'about';
+
 const Settings: React.FC = () => {
   const { language } = useSettings();
-  const [activeTab, setActiveTab] = useState<'interface' | 'sound' | 'hotkeys' | 'tools' | 'dlc' | 'data' | 'about'>('interface');
+  const { isSm } = useWindowSize();
+  const [activeTab, setActiveTab] = useState<SettingsTabId>('interface');
 
-  useEffect(() => {
-    if (window.electronAPI && window.electronAPI.resizeWindow) {
-      window.electronAPI.resizeWindow(650, 650);
-    }
-  }, []);
+  const tabs: { id: SettingsTabId; icon: React.ReactNode; label: string; title: string }[] = [
+    { id: 'interface', icon: <Palette size={18} />, label: t(language as Lang, 'general'), title: t(language as Lang, 'tabInterface') },
+    { id: 'sound', icon: <Volume2 size={18} />, label: t(language as Lang, 'menuSounds'), title: t(language as Lang, 'tabSound') },
+    { id: 'hotkeys', icon: <Keyboard size={18} />, label: t(language as Lang, 'shortcuts'), title: t(language as Lang, 'tabHotkeys') },
+    { id: 'tools', icon: <PenTool size={18} />, label: t(language as Lang, 'menuTools'), title: t(language as Lang, 'tabTools') },
+    { id: 'dlc', icon: <Package size={18} />, label: t(language as Lang, 'tools'), title: t(language as Lang, 'tabDlc') },
+    { id: 'data', icon: <Database size={18} />, label: t(language as Lang, 'tabDataLabel'), title: t(language as Lang, 'tabDataTitle') },
+    { id: 'about', icon: <Info size={18} />, label: t(language as Lang, 'tabAbout'), title: t(language as Lang, 'tabAbout') },
+  ];
+
+  const currentTab = tabs.find(tab => tab.id === activeTab);
 
   return (
-    <div className="settings-container">
-      <div className="settings-sidebar">
-        <div className={`settings-tab ${activeTab === 'interface' ? 'active' : ''}`} onClick={() => setActiveTab('interface')}>
-          <Palette size={18} /> {t(language as Lang, 'general')}
-        </div>
-        <div className={`settings-tab ${activeTab === 'sound' ? 'active' : ''}`} onClick={() => setActiveTab('sound')}>
-          <Volume2 size={18} /> {t(language as Lang, 'menuSounds')}
-        </div>
-        <div className={`settings-tab ${activeTab === 'hotkeys' ? 'active' : ''}`} onClick={() => setActiveTab('hotkeys')}>
-          <Keyboard size={18} /> {t(language as Lang, 'shortcuts')}
-        </div>
-        <div className={`settings-tab ${activeTab === 'tools' ? 'active' : ''}`} onClick={() => setActiveTab('tools')}>
-          <PenTool size={18} /> {t(language as Lang, 'menuTools')}
-        </div>
-        <div className={`settings-tab ${activeTab === 'dlc' ? 'active' : ''}`} onClick={() => setActiveTab('dlc')}>
-          <Package size={18} /> {t(language as Lang, 'tools')}
-        </div>
-        <div className={`settings-tab ${activeTab === 'data' ? 'active' : ''}`} onClick={() => setActiveTab('data')}>
-          <Database size={18} /> {language === 'ru' ? 'Данные' : 'Data'}
-        </div>
-        <div className={`settings-tab ${activeTab === 'about' ? 'active' : ''}`} onClick={() => setActiveTab('about')}>
-          <Info size={18} /> {t(language as Lang, 'tabAbout')}
-        </div>
+    <div
+      className="settings-container"
+      style={isSm ? { flexDirection: 'column' } : undefined}
+    >
+      <div
+        className="settings-sidebar"
+        style={
+          isSm
+            ? {
+                width: '100%',
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                borderRight: 'none',
+                borderBottom: '1px solid var(--glass-border)',
+              }
+            : undefined
+        }
+      >
+        {tabs.map(tab => {
+          const isActive = activeTab === tab.id;
+          return (
+            <div
+              key={tab.id}
+              className={`settings-tab ${isActive ? 'active' : ''}`}
+              onClick={() => setActiveTab(tab.id)}
+              style={
+                isSm
+                  ? {
+                      padding: '8px 10px',
+                      borderLeft: 'none',
+                      borderBottom: isActive ? '2px solid var(--accent)' : '2px solid transparent',
+                      fontSize: '0.82em',
+                    }
+                  : undefined
+              }
+            >
+              {tab.icon} {tab.label}
+            </div>
+          );
+        })}
       </div>
-      <div className="settings-content">
-        <h2>
-          {activeTab === 'interface' && t(language as Lang, 'tabInterface')}
-          {activeTab === 'sound' && t(language as Lang, 'tabSound')}
-          {activeTab === 'hotkeys' && t(language as Lang, 'tabHotkeys')}
-          {activeTab === 'tools' && t(language as Lang, 'tabTools')}
-          {activeTab === 'dlc' && t(language as Lang, 'tabDlc')}
-          {activeTab === 'data' && (language === 'ru' ? 'Резервное копирование' : 'Data Backup')}
-          {activeTab === 'about' && t(language as Lang, 'tabAbout')}
-        </h2>
+      <div className="settings-content" style={isSm ? { padding: '12px' } : undefined}>
+        <h2>{currentTab?.title}</h2>
         {activeTab === 'interface' && <SettingsInterfaceTab />}
         {activeTab === 'sound' && <SettingsSoundTab />}
         {activeTab === 'hotkeys' && <SettingsHotkeysTab />}

@@ -1,94 +1,356 @@
-import { X, Sparkles } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { X, Sparkles, GripVertical, StickyNote, Layers, Crop, Zap } from 'lucide-react';
 import { useSettings } from '../contexts/SettingsContext';
+import { CURRENT_VERSION } from '../utils/whatsNew';
+import { t, type Lang } from '../i18n/texts';
 
-const CURRENT_VERSION = '1.8.8';
+interface WhatsNewModalProps {
+  onClose: () => void;
+}
 
-export default function WhatsNewModal({ onClose }: { onClose: () => void }) {
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+export default function WhatsNewModal({ onClose }: WhatsNewModalProps) {
   const { language } = useSettings();
-  
-  const items = language === 'ru' ? [
-    { icon: '📁', title: 'Папки в библиотеке', desc: 'Новая возможность: теперь можно создавать папки и организовывать свои инструменты с помощью перетаскивания (Drag-and-Drop)!' },
-    { icon: '⚙️', title: 'Масштабный рефакторинг', desc: 'Мы провели серьезный рефакторинг ядра (и написали кучу тестов!). Из-за этого могли возникнуть некоторые баги. Если найдете проблему — пожалуйста, напишите баг-репорт. Спасибо за понимание ≽^⎚⩊⎚^≼' },
-  ] : [
-    { icon: '📁', title: 'Library Folders', desc: 'New feature: You can now create folders in the library and organize your widgets using Drag-and-Drop!' },
-    { icon: '⚙️', title: 'Massive Refactoring', desc: 'We did a major core refactoring (and added many tests!). There might be some bugs as a result. If you find any issues, please submit a bug report. Thanks for understanding ≽^⎚⩊⎚^≼' },
+  const lang = language as Lang;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeButtonRef.current?.focus();
+
+    return () => {
+      if (previousFocus && typeof previousFocus.focus === 'function') {
+        previousFocus.focus();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+
+      if (e.key === 'Tab') {
+        const container = dialogRef.current;
+        if (!container) return;
+
+        const focusables = Array.from(
+          container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        );
+        if (focusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+
+        if (e.shiftKey) {
+          if (document.activeElement === first || !container.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (
+          document.activeElement === last ||
+          !container.contains(document.activeElement)
+        ) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  const items = [
+    {
+      Icon: GripVertical,
+      color: 'color-mix(in srgb, #0ea5e9 68%, var(--text-main))',
+      bg: 'rgba(14, 165, 233, 0.14)',
+      category: t(lang, 'whatsNewCatWorkspace'),
+      title: t(lang, 'whatsNewV19_1_Title'),
+      desc: t(lang, 'whatsNewV19_1_Desc'),
+    },
+    {
+      Icon: StickyNote,
+      color: 'color-mix(in srgb, #d97706 68%, var(--text-main))',
+      bg: 'rgba(217, 119, 6, 0.14)',
+      category: t(lang, 'whatsNewCatTools'),
+      title: t(lang, 'whatsNewV19_2_Title'),
+      desc: t(lang, 'whatsNewV19_2_Desc'),
+    },
+    {
+      Icon: Layers,
+      color: 'color-mix(in srgb, #8b5cf6 68%, var(--text-main))',
+      bg: 'rgba(139, 92, 246, 0.14)',
+      category: t(lang, 'whatsNewCatTools'),
+      title: t(lang, 'whatsNewV19_3_Title'),
+      desc: t(lang, 'whatsNewV19_3_Desc'),
+    },
+    {
+      Icon: Crop,
+      color: 'color-mix(in srgb, #10b981 68%, var(--text-main))',
+      bg: 'rgba(16, 185, 129, 0.14)',
+      category: t(lang, 'whatsNewCatEditor'),
+      title: t(lang, 'whatsNewV19_4_Title'),
+      desc: t(lang, 'whatsNewV19_4_Desc'),
+    },
+    {
+      Icon: Zap,
+      color: 'color-mix(in srgb, #ec4899 68%, var(--text-main))',
+      bg: 'rgba(236, 72, 153, 0.14)',
+      category: t(lang, 'whatsNewCatEngine'),
+      title: t(lang, 'whatsNewV19_5_Title'),
+      desc: t(lang, 'whatsNewV19_5_Desc'),
+    },
   ];
 
   return (
-    <div style={{
-      position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', 
-      backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', 
-      justifyContent: 'center', zIndex: 10000,
-      animation: 'fadeIn 0.4s ease-out'
-    }}>
-      <div style={{ 
-        width: '480px', maxWidth: '95%', maxHeight: '90vh',
-        borderRadius: '18px', position: 'relative',
-        boxShadow: '0 24px 60px rgba(0,0,0,0.6)',
-        border: '1px solid rgba(255,255,255,0.1)',
-        overflow: 'hidden',
-        background: 'var(--bg-main)',
-        display: 'flex', flexDirection: 'column'
-      }}>
-        
-        {/* Header gradient */}
-        <div style={{ 
-          background: 'linear-gradient(135deg, rgba(255,210,0,0.1) 0%, rgba(255,255,255,0.03) 100%)',
-          padding: '20px 24px 16px', 
-          borderBottom: '1px solid rgba(255,255,255,0.08)',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          flexShrink: 0
-        }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '2px' }}>
-              <Sparkles size={20} style={{ color: 'var(--accent)' }} />
-              <h2 style={{ margin: 0, fontSize: '1.15em', color: 'var(--text-main)' }}>
-                {language === 'ru' ? 'Что нового?' : "What's New?"}
-              </h2>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="whats-new-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(0, 0, 0, 0.55)',
+        backdropFilter: 'blur(10px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 10000,
+        animation: 'fadeIn 0.25s ease-out',
+      }}
+    >
+      <div
+        ref={dialogRef}
+        style={{
+          width: '540px',
+          maxWidth: '95vw',
+          maxHeight: '90vh',
+          borderRadius: '20px',
+          position: 'relative',
+          boxShadow: '0 24px 64px rgba(0, 0, 0, 0.55)',
+          border: '1px solid var(--glass-border)',
+          overflow: 'hidden',
+          background: 'var(--bg-modal)',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        {/* Header */}
+        <div
+          style={{
+            background: 'linear-gradient(135deg, var(--hover-bg) 0%, var(--bg-card) 100%)',
+            padding: '20px 24px 18px',
+            borderBottom: '1px solid var(--glass-border)',
+            display: 'flex',
+            alignItems: 'flex-start',
+            justifyContent: 'space-between',
+            gap: '16px',
+            flexShrink: 0,
+          }}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  fontSize: '0.72em',
+                  fontWeight: 700,
+                  letterSpacing: '0.06em',
+                  padding: '3px 9px',
+                  borderRadius: '999px',
+                  background: 'var(--accent)',
+                  color: 'var(--on-accent)',
+                }}
+              >
+                <Sparkles size={12} />
+                TESSERA DESK v{CURRENT_VERSION}
+              </span>
             </div>
-            <span style={{ fontSize: '0.8em', color: 'var(--text-muted)', fontWeight: 600, letterSpacing: '0.05em' }}>
-              TESSERA DESK v{CURRENT_VERSION}
-            </span>
+            <h2
+              id="whats-new-title"
+              style={{
+                margin: 0,
+                fontSize: '1.25em',
+                fontWeight: 700,
+                color: 'var(--text-main)',
+                lineHeight: 1.25,
+              }}
+            >
+              {t(lang, 'whatsNewTitle')}
+            </h2>
+            <p
+              style={{
+                margin: 0,
+                fontSize: '0.84em',
+                color: 'var(--text-muted)',
+                lineHeight: 1.4,
+              }}
+            >
+              {t(lang, 'whatsNewSubtitle')}
+            </p>
           </div>
-          <button 
-            onClick={onClose} 
-            style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}
+
+          <button
+            ref={closeButtonRef}
+            type="button"
+            onClick={onClose}
+            title={t(lang, 'close')}
+            aria-label={t(lang, 'close')}
+            style={{
+              background: 'var(--hover-bg)',
+              border: '1px solid var(--glass-border)',
+              borderRadius: '50%',
+              width: '32px',
+              height: '32px',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'var(--text-muted)',
+              flexShrink: 0,
+            }}
           >
             <X size={16} />
           </button>
         </div>
 
-        {/* Items list */}
-        <div className="custom-scrollbar" style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '10px', overflowY: 'auto', flex: 1 }}>
-          {items.map((item, i) => (
-            <div key={i} style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '12px', padding: '12px 14px' }}>
-              <span style={{ fontSize: '1.4em', lineHeight: 1, flexShrink: 0, marginTop: '2px' }}>{item.icon}</span>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: '0.88em', marginBottom: '4px', color: 'var(--text-main)' }}>{item.title}</div>
-                <div style={{ fontSize: '0.81em', color: 'var(--text-muted)', lineHeight: 1.55 }}>{item.desc}</div>
+        {/* Scrollable feature cards */}
+        <div
+          className="custom-scrollbar"
+          style={{
+            padding: '16px 20px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+            overflowY: 'auto',
+            flex: 1,
+          }}
+        >
+          {items.map(({ Icon, color, bg, category, title, desc }, idx) => (
+            <div
+              key={idx}
+              style={{
+                display: 'flex',
+                gap: '14px',
+                alignItems: 'flex-start',
+                background: 'var(--bg-card)',
+                border: '1px solid var(--glass-border)',
+                borderRadius: '14px',
+                padding: '14px',
+              }}
+            >
+              <div
+                style={{
+                  width: '38px',
+                  height: '38px',
+                  borderRadius: '10px',
+                  background: bg,
+                  color,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  marginTop: '2px',
+                }}
+              >
+                <Icon size={19} />
+              </div>
+
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    flexWrap: 'wrap',
+                    marginBottom: '4px',
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: '0.7em',
+                      fontWeight: 700,
+                      letterSpacing: '0.03em',
+                      padding: '2px 8px',
+                      borderRadius: '999px',
+                      background: bg,
+                      color,
+                    }}
+                  >
+                    {category}
+                  </span>
+                </div>
+                <div
+                  style={{
+                    fontWeight: 700,
+                    fontSize: '0.9em',
+                    marginBottom: '4px',
+                    color: 'var(--text-main)',
+                    lineHeight: 1.35,
+                  }}
+                >
+                  {title}
+                </div>
+                <div
+                  style={{
+                    fontSize: '0.81em',
+                    color: 'var(--text-muted)',
+                    lineHeight: 1.55,
+                  }}
+                >
+                  {desc}
+                </div>
               </div>
             </div>
           ))}
         </div>
 
         {/* Footer */}
-        <div style={{ padding: '14px 20px', borderTop: '1px solid rgba(255,255,255,0.08)', flexShrink: 0 }}>
-          <button className="action-btn" style={{ width: '100%', padding: '12px', fontSize: '0.95em', fontWeight: 700 }} onClick={onClose}>
-            {language === 'ru' ? '🚀 Поехали!' : "🚀 Let's go!"}
+        <div
+          style={{
+            padding: '14px 20px',
+            borderTop: '1px solid var(--glass-border)',
+            background: 'var(--bg-modal)',
+            flexShrink: 0,
+          }}
+        >
+          <button
+            type="button"
+            className="action-btn"
+            style={{
+              width: '100%',
+              padding: '12px',
+              fontSize: '0.95em',
+              fontWeight: 700,
+              borderRadius: '12px',
+              background: 'var(--accent)',
+              color: 'var(--on-accent)',
+              border: 'none',
+              cursor: 'pointer',
+            }}
+            onClick={onClose}
+          >
+            {t(lang, 'whatsNewGoBtn')}
           </button>
         </div>
-
       </div>
     </div>
   );
 }
-
-export const checkWhatsNew = () => {
-  const lastSeen = localStorage.getItem('lastSeenVersion');
-  if (lastSeen !== CURRENT_VERSION) {
-    localStorage.setItem('lastSeenVersion', CURRENT_VERSION);
-    return true;
-  }
-  return false;
-};
-

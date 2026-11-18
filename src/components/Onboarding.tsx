@@ -1,38 +1,18 @@
 import { useState, useEffect } from 'react';
 import { useSettings } from '../contexts/SettingsContext';
 import { Globe, ArrowLeft } from 'lucide-react';
+import { CURRENT_VERSION } from '../utils/whatsNew';
 
-export default function Onboarding() {
-  const { language, updateSettings } = useSettings();
-  const [step, setStep] = useState(0);
-  const [isVisible, setIsVisible] = useState(false);
-  const [langPicked, setLangPicked] = useState(false);
-  const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
-
-  useEffect(() => {
-    if (!localStorage.getItem('tesseradesk-tutorial-seen')) {
-        setIsVisible(true);
-    }
-    
-    const trigger = () => {
-      setStep(0);
-      setLangPicked(true);
-      setIsVisible(true);
-    };
-    window.addEventListener('trigger-onboarding', trigger);
-    return () => window.removeEventListener('trigger-onboarding', trigger);
-  }, []);
-
-  const stepsRu = [
+const STEPS_RU = [
     { 
       target: null, 
-      title: 'Добро пожаловать в TesseraDesk v1.8.4', 
+      title: `Добро пожаловать в TesseraDesk v${CURRENT_VERSION}`, 
       text: 'Универсальный модульный хаб для учёбы, работы, науки и автоматизации.\n\nПройдите этот короткий интерактивный гид, чтобы узнать обо всех фишках и возможностях программы!' 
     },
     { 
       target: 'nav-library', 
       title: 'Библиотека дополнений (DLC)', 
-      text: '✔ Каталог всех расширений: Таблица Менделеева, Графики функций, AI Super Humanizer, Human Typer, Автокликер, Dev Tools и др.\n✔ Перетаскивайте (Drag & Drop) любые иконки на таскбар для настройки панели под себя!\n✔ Кнопка «Сброс» вернёт стандартный вид в один клик.' 
+      text: '✔ Каталог всех расширений: Таблица Менделеева, Графики функций, AI Super Humanizer, Human Typer, Автокликер, Dev Tools и др.\n✔ Свободно перетаскивайте (Drag & Drop) иконки и папки для сортировки внутри библиотеки или закрепляйте их на боковую панель!\n✔ Встроенный поиск, фильтры и быстрая кнопка «Сброс».' 
     },
     { 
       target: 'nav-stopwatch', 
@@ -72,7 +52,7 @@ export default function Onboarding() {
     { 
       target: 'nav-paint', 
       title: 'Графический редактор', 
-      text: '✔ Полноценная рисовалка: кисти, маркеры, аэрозоль, геометрические фигуры и текст.\n✔ Послойное редактирование (Layers) и стрелки для разметки скриншотов.\n✔ Быстрое копирование готового арта в буфер или сохранение в PNG.' 
+      text: '✔ Полноценный редактор: кисти, маркеры, заливка фигур, прозрачность, обрезка (Crop), поворот/отражение и текст.\n✔ Послойное редактирование (Layers), масштабирование и стрелки для разметки скриншотов.\n✔ Быстрое копирование в буфер или сохранение в PNG / JPG / WEBP.' 
     },
     { 
       target: 'nav-dnd', 
@@ -87,25 +67,25 @@ export default function Onboarding() {
     { 
       target: 'nav-settings', 
       title: 'Настройки и Персонализация', 
-      text: '✔ Выбор тем (Тёмная, Светлая, Мягкая) и кастомного акцентного цвета.\n✔ Настройка глобальных горячих клавиш.\n✔ Управление модулями DLC, проверка обновлений и Зал славы тестировщиков!' 
+      text: '✔ Темы, 6 стилей оформления (включая Киберпанк) и палитра акцентного цвета.\n✔ Настройка глобальных и внутри-приложенческих горячих клавиш (включая быстрый поиск Ctrl+K).\n✔ Управление модулями DLC, экспорт/импорт данных и Зал славы тестировщиков!' 
     },
     { 
       target: null, 
       title: 'Всё готово к работе!', 
-      text: '✔ Открепление окон: нажмите на булавку или кликните СКМ по кнопке инструмента, чтобы открыть его в отдельном окне!\n✔ Подсказки: в каждом окне есть значок «i» с подробным описанием.\n✔ Мини-режим: сверните приложение в компактный квадратик 54×54 кнопкой вверху таскбара.' 
+      text: '✔ Быстрый поиск (Ctrl+K): нажмите Ctrl+K в любом окне, чтобы мгновенно найти и открыть любой инструмент или плагин с клавиатуры (клавишу можно сменить в Настройках).\n✔ Открепление окон: нажмите на булавку или кликните СКМ по кнопке инструмента, чтобы открыть его в отдельном окне!\n✔ Мини-режим: сверните приложение в компактный квадратик 54×54 кнопкой вверху таскбара.' 
     }
   ];
 
-  const stepsEn = [
+const STEPS_EN = [
     { 
       target: null, 
-      title: 'Welcome to TesseraDesk v1.8.4', 
+      title: `Welcome to TesseraDesk v${CURRENT_VERSION}`, 
       text: 'Your modular desktop powerhouse for productivity, scientific research, and AI automation.\n\nTake this quick interactive tour to discover all pro features and hidden gems!' 
     },
     { 
       target: 'nav-library', 
       title: 'DLC Library & Drag & Drop', 
-      text: '✔ Complete catalog of all tools: Periodic Table, 2D Graphs, AI Super Humanizer, Human Typer, AutoClicker, Dev Tools, and more.\n✔ Drag & drop any icon directly onto the sidebar to organize your custom dock!\n✔ The Reset button restores the default layout in one click.' 
+      text: '✔ Complete catalog of all tools: Periodic Table, 2D Graphs, AI Super Humanizer, Human Typer, AutoClicker, Dev Tools, and more.\n✔ Drag & drop icons and folders to reorder them inside the library or pin them onto the sidebar dock!\n✔ Built-in search, filters, and a one-click Reset button.' 
     },
     { 
       target: 'nav-stopwatch', 
@@ -144,8 +124,8 @@ export default function Onboarding() {
     },
     { 
       target: 'nav-paint', 
-      title: 'Graphic Editor', 
-      text: '✔ Full creative canvas: Brushes, markers, spray, shapes, and text tool.\n✔ Multi-layer support and step annotations for marking up screenshots.\n✔ Instant copy to clipboard or high-res PNG export.' 
+      title: 'Image Editor', 
+      text: '✔ Full creative canvas: Brushes, markers, shape fill, opacity, Crop tool, flip/rotate, and text annotations.\n✔ Multi-layer support, zoom controls, and step markers for annotating screenshots.\n✔ Instant copy to clipboard or export in PNG, JPG, and WEBP.' 
     },
     { 
       target: 'nav-dnd', 
@@ -160,41 +140,61 @@ export default function Onboarding() {
     { 
       target: 'nav-settings', 
       title: 'Settings & Customization', 
-      text: '✔ Theme presets (Dark, Light, Soft) and custom accent color picker.\n✔ Global system-wide hotkey configuration.\n✔ DLC management, auto-update checker, and Testers Hall of Fame!' 
+      text: '✔ Theme presets, 6 app styles (including Cyberpunk), and quick accent color palettes.\n✔ Global and in-app hotkey configuration (including Ctrl+K Quick Search).\n✔ DLC management, data backup/import, and Testers Hall of Fame!' 
     },
     { 
       target: null, 
       title: 'You\'re Ready to Roll!', 
-      text: '✔ Floating Windows: Click the pin icon or middle-click any sidebar button to detach it into an independent window!\n✔ Info Badges: Click the glowing ‘i’ badge inside any tool for quick tips.\n✔ Mini Mode: Collapse into a 54×54 mini-square widget anytime using the top chevron button.' 
+      text: '✔ Quick Search (Ctrl+K): Press Ctrl+K anywhere in the app to jump to any tool or plugin from the keyboard (rebindable in Settings → Hotkeys).\n✔ Floating Windows: Click the pin icon or middle-click any sidebar button to detach it into an independent window!\n✔ Mini Mode: Collapse into a 54×54 mini-square widget anytime using the top chevron button.' 
     }
   ];
 
-  const steps = language === 'ru' ? stepsRu : stepsEn;
+export default function Onboarding() {
+  const { language, updateSettings } = useSettings();
+  const [step, setStep] = useState(0);
+  const [isVisible, setIsVisible] = useState(() => !localStorage.getItem('tesseradesk-tutorial-seen'));
+  const [langPicked, setLangPicked] = useState(false);
+  const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
+
+  useEffect(() => {
+    const trigger = () => {
+      setStep(0);
+      setLangPicked(true);
+      setIsVisible(true);
+    };
+    window.addEventListener('trigger-onboarding', trigger);
+    return () => window.removeEventListener('trigger-onboarding', trigger);
+  }, []);
+
+  const steps = language === 'ru' ? STEPS_RU : STEPS_EN;
   const currentStepInfo = steps[step];
 
   useEffect(() => {
     document.querySelectorAll('.onboarding-highlight').forEach(el => el.classList.remove('onboarding-highlight'));
-    if (langPicked && currentStepInfo?.target) {
-      // Small delay to allow react rendering 
-      setTimeout(() => {
-        const el = document.getElementById(currentStepInfo.target!);
-        if (el) {
-          el.classList.add('onboarding-highlight');
-          setTargetRect(el.getBoundingClientRect());
-        } else {
-          // If element doesn't exist (e.g. disabled tool), skip to next
-          if (step < steps.length - 1) {
-             setStep(s => s + 1);
-          }
-          setTargetRect(null);
+    if (!langPicked || !currentStepInfo?.target) return;
+    // Small delay to allow react rendering
+    const timer = setTimeout(() => {
+      const el = document.getElementById(currentStepInfo.target!);
+      if (el) {
+        el.classList.add('onboarding-highlight');
+        setTargetRect(el.getBoundingClientRect());
+      } else {
+        // If element doesn't exist (e.g. disabled tool), skip to next
+        if (step < steps.length - 1) {
+          setStep(s => s + 1);
         }
-      }, 50);
-    } else {
-      setTargetRect(null);
-    }
-  }, [step, langPicked, currentStepInfo]);
+        setTargetRect(null);
+      }
+    }, 50);
+    return () => {
+      clearTimeout(timer);
+      document.querySelectorAll('.onboarding-highlight').forEach(el => el.classList.remove('onboarding-highlight'));
+    };
+  }, [step, langPicked, currentStepInfo, steps.length]);
 
   if (!isVisible) return null;
+
+  const activeTargetRect = langPicked && currentStepInfo?.target ? targetRect : null;
 
   const close = () => {
     document.querySelectorAll('.onboarding-highlight').forEach(el => el.classList.remove('onboarding-highlight'));
@@ -202,7 +202,7 @@ export default function Onboarding() {
     setIsVisible(false);
   };
 
-  const hasHole = langPicked && !!targetRect;
+  const hasHole = langPicked && !!activeTargetRect;
 
   return (
     <div style={{
@@ -212,11 +212,11 @@ export default function Onboarding() {
       display: hasHole ? 'block' : 'flex', 
       alignItems: 'center', justifyContent: 'center', transition: 'background 0.3s'
     }}>
-      {hasHole && (
+      {hasHole && activeTargetRect && (
         <div style={{
           position: 'absolute',
-          top: targetRect.top - 5, left: targetRect.left - 5,
-          width: targetRect.width + 10, height: targetRect.height + 10,
+          top: activeTargetRect.top - 5, left: activeTargetRect.left - 5,
+          width: activeTargetRect.width + 10, height: activeTargetRect.height + 10,
           border: '2px solid var(--accent)', borderRadius: '8px',
           boxShadow: '0 0 15px var(--accent-glow), 0 0 0 9999px rgba(0,0,0,0.85)',
           pointerEvents: 'none', transition: 'all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)'
@@ -258,16 +258,16 @@ export default function Onboarding() {
         </div>
       ) : (
         <div style={{
-          position: targetRect ? 'absolute' : 'relative',
-          top: targetRect ? Math.min(Math.max(20, targetRect.top - 20), window.innerHeight - 340) : 'auto',
-          left: targetRect ? targetRect.right + 20 : 'auto',
+          position: activeTargetRect ? 'absolute' : 'relative',
+          top: activeTargetRect ? Math.min(Math.max(20, activeTargetRect.top - 20), window.innerHeight - 340) : 'auto',
+          left: activeTargetRect ? activeTargetRect.right + 20 : 'auto',
           background: 'var(--bg-main)', width: '380px', padding: '22px', borderRadius: '14px',
           border: '1px solid var(--accent)', textAlign: 'left', 
           boxShadow: '0 12px 48px rgba(0,0,0,0.7), 0 0 0 1px var(--accent-glow)',
           transition: 'all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)'
         }}>
-          {targetRect && (
-            <div style={{ position: 'absolute', left: '-25px', top: Math.max(15, targetRect.top - Math.min(Math.max(20, targetRect.top - 20), window.innerHeight - 340) + 6), color: 'var(--accent)' }}>
+          {activeTargetRect && (
+            <div style={{ position: 'absolute', left: '-25px', top: Math.max(15, activeTargetRect.top - Math.min(Math.max(20, activeTargetRect.top - 20), window.innerHeight - 340) + 6), color: 'var(--accent)' }}>
               <ArrowLeft size={30} fill="currentColor" />
             </div>
           )}

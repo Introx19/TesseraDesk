@@ -1,6 +1,17 @@
-import { ipcRenderer, contextBridge } from 'electron'
+import { ipcRenderer, contextBridge, type IpcRendererEvent } from 'electron'
+import type {
+  AnalyzeTextRequest,
+  ElectronAPI,
+  FileFilter,
+  HumanizeTextRequest,
+  HumanTyperConfig,
+  NotificationPayload,
+  ShortcutsConfig,
+  UpdateInfo,
+  UpdateProgress,
+} from '../src/types/global'
 
-contextBridge.exposeInMainWorld('electronAPI', {
+const electronAPI: ElectronAPI = {
   setAlwaysOnTop: (flag: boolean) => ipcRenderer.send('set-always-on-top', flag),
   windowClose: () => ipcRenderer.send('window-close'),
   windowMinimize: () => ipcRenderer.send('window-minimize'),
@@ -15,56 +26,57 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openPaintWithImage: (dataUrl: string) => ipcRenderer.send('open-paint-with-image', dataUrl),
   requestScreenshotData: () => ipcRenderer.send('request-screenshot-data'),
   requestNotificationData: () => ipcRenderer.send('request-notification-data'),
-  takeScreenshot: (multiMode?: boolean, fastMode?: boolean, delay?: number, saveToDisk?: boolean, customFolder?: string | null) => ipcRenderer.send('take-screenshot', multiMode, fastMode, delay, saveToDisk, customFolder),
+  takeScreenshot: (multiMode = false, fastMode?: boolean, delay?: number, saveToDisk?: boolean, customFolder?: string | null) => ipcRenderer.send('take-screenshot', multiMode, fastMode, delay, saveToDisk, customFolder),
   setCompactMode: (isCompact: boolean, height?: number) => ipcRenderer.send('set-compact-mode', isCompact, height),
   openToolWindow: (tool: string) => ipcRenderer.send('open-tool-window', tool),
   showScreenshotMenu: (dataUrl: string, strings?: Record<string, string>) => ipcRenderer.send('show-screenshot-menu', dataUrl, strings),
   sendCroppedScreenshot: (dataUrl: string, multiMode: boolean) => ipcRenderer.send('cropped-screenshot', dataUrl, multiMode),
   onScreenshotData: (callback: (dataUrl: string) => void) => {
-    const listener = (_event: any, data: string) => callback(data);
+    const listener = (_event: IpcRendererEvent, data: string) => callback(data);
     ipcRenderer.on('load-screenshot-data', listener);
     return () => ipcRenderer.removeListener('load-screenshot-data', listener);
   },
   onAddScreenshotLayer: (callback: (dataUrl: string) => void) => {
-    const listener = (_event: any, data: string) => callback(data);
+    const listener = (_event: IpcRendererEvent, data: string) => callback(data);
     ipcRenderer.on('add-screenshot-layer', listener);
     return () => ipcRenderer.removeListener('add-screenshot-layer', listener);
   },
   closePreviewWindow: () => ipcRenderer.send('close-preview-window'),
-  selectFile: (filters: any[]) => ipcRenderer.invoke('select-file', filters),
+  selectFile: (filters: FileFilter[]) => ipcRenderer.invoke('select-file', filters),
   selectFolder: () => ipcRenderer.invoke('select-folder'),
-  updateShortcuts: (shortcuts: any, multiScreenshot: boolean, fastScreenshot?: boolean, delay?: number) => ipcRenderer.send('update-shortcuts', shortcuts, multiScreenshot, fastScreenshot, delay),
+  updateShortcuts: (shortcuts: ShortcutsConfig, multiScreenshot: boolean, fastScreenshot?: boolean, delay?: number) => ipcRenderer.send('update-shortcuts', shortcuts, multiScreenshot, fastScreenshot, delay),
   showNotification: (title: string, body: string, image?: string) => ipcRenderer.send('show-notification', title, body, image),
   onFastScreenshotDone: (callback: (dataUrl: string) => void) => {
-    const listener = (_event: any, dataUrl: string) => callback(dataUrl);
+    const listener = (_event: IpcRendererEvent, dataUrl: string) => callback(dataUrl);
     ipcRenderer.on('fast-screenshot-done', listener);
     return () => ipcRenderer.removeListener('fast-screenshot-done', listener);
   },
-  onNotificationData: (callback: (data: any) => void) => {
-    const listener = (_event: any, data: any) => callback(data);
+  onNotificationData: (callback: (data: NotificationPayload) => void) => {
+    const listener = (_event: IpcRendererEvent, data: NotificationPayload) => callback(data);
     ipcRenderer.on('notification-data', listener);
     return () => ipcRenderer.removeListener('notification-data', listener);
   },
   setStartupMode: (runOnStartup: boolean) => ipcRenderer.send('set-startup-mode', runOnStartup),
+  setLanguage: (lang: 'en' | 'ru') => ipcRenderer.send('set-language', lang),
   setMiniMode: (isMini: boolean) => ipcRenderer.send('set-mini-mode', isMini),
   checkUpdates: () => ipcRenderer.invoke('check-updates'),
-  onUpdateAvailable: (callback: (info: any) => void) => {
-    const listener = (_event: any, info: any) => callback(info);
+  onUpdateAvailable: (callback: (info: UpdateInfo) => void) => {
+    const listener = (_event: IpcRendererEvent, info: UpdateInfo) => callback(info);
     ipcRenderer.on('update-available', listener);
     return () => ipcRenderer.removeListener('update-available', listener);
   },
-  onDownloadProgress: (callback: (progress: any) => void) => {
-    const listener = (_event: any, progress: any) => callback(progress);
+  onDownloadProgress: (callback: (progress: UpdateProgress) => void) => {
+    const listener = (_event: IpcRendererEvent, progress: UpdateProgress) => callback(progress);
     ipcRenderer.on('download-progress', listener);
     return () => ipcRenderer.removeListener('download-progress', listener);
   },
-  onUpdateDownloaded: (callback: (info: any) => void) => {
-    const listener = (_event: any, info: any) => callback(info);
+  onUpdateDownloaded: (callback: (info: UpdateInfo) => void) => {
+    const listener = (_event: IpcRendererEvent, info: UpdateInfo) => callback(info);
     ipcRenderer.on('update-downloaded', listener);
     return () => ipcRenderer.removeListener('update-downloaded', listener);
   },
   onUpdateError: (callback: (error: string) => void) => {
-    const listener = (_event: any, error: string) => callback(error);
+    const listener = (_event: IpcRendererEvent, error: string) => callback(error);
     ipcRenderer.on('update-error', listener);
     return () => ipcRenderer.removeListener('update-error', listener);
   },
@@ -83,19 +95,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.send('set-autoclicker-config', hotkey, interval, intervalUnit, button, randomizeMs, clickDelay);
   },
   onAutoclickerStateChanged: (callback: (isActive: boolean) => void) => {
-    const listener = (_event: any, isActive: boolean) => callback(isActive);
+    const listener = (_event: IpcRendererEvent, isActive: boolean) => callback(isActive);
     ipcRenderer.on('autoclicker-state-changed', listener);
     return () => ipcRenderer.removeListener('autoclicker-state-changed', listener);
   },
   onWindowMaximized: (callback: (isMaximized: boolean) => void) => {
-    const listener = (_event: any, isMaximized: boolean) => callback(isMaximized);
+    const listener = (_event: IpcRendererEvent, isMaximized: boolean) => callback(isMaximized);
     ipcRenderer.on('window-maximized', listener);
     return () => ipcRenderer.removeListener('window-maximized', listener);
   },
-  setHumanTyperConfig: (startHotkey: string, pauseHotkey: string, stopHotkey: string, config: any) => {
+  setHumanTyperConfig: (startHotkey: string, pauseHotkey: string, stopHotkey: string, config: HumanTyperConfig) => {
     ipcRenderer.send('set-human-typer-config', startHotkey, pauseHotkey, stopHotkey, config);
   },
-  startHumanTyping: (text: string, config: any) => {
+  startHumanTyping: (text: string, config: HumanTyperConfig) => {
     ipcRenderer.send('start-human-typing', text, config);
   },
   updateHumanTyperText: (text: string) => {
@@ -104,18 +116,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
   stopHumanTyping: () => ipcRenderer.send('stop-human-typing'),
   pauseHumanTyping: () => ipcRenderer.send('pause-human-typing'),
   onHumanTyperState: (callback: (isActive: boolean) => void) => {
-    const listener = (_event: any, isActive: boolean) => callback(isActive);
+    const listener = (_event: IpcRendererEvent, isActive: boolean) => callback(isActive);
     ipcRenderer.on('human-typer-state', listener);
     return () => ipcRenderer.removeListener('human-typer-state', listener);
   },
   onHumanTyperPaused: (callback: (isPaused: boolean) => void) => {
-    const listener = (_event: any, isPaused: boolean) => callback(isPaused);
+    const listener = (_event: IpcRendererEvent, isPaused: boolean) => callback(isPaused);
     ipcRenderer.on('human-typer-paused', listener);
     return () => ipcRenderer.removeListener('human-typer-paused', listener);
   },
   updateAiKey: (key: string) => ipcRenderer.send('update-ai-key', key),
-  analyzeText: (data: any) => ipcRenderer.invoke('analyze-text', data),
-  humanizeText: (data: any) => ipcRenderer.invoke('humanize-text', data),
+  analyzeText: (data: AnalyzeTextRequest) => ipcRenderer.invoke('analyze-text', data),
+  humanizeText: (data: HumanizeTextRequest) => ipcRenderer.invoke('humanize-text', data),
+  relaunchApp: () => ipcRenderer.send('relaunch-app'),
   getPlugins: () => ipcRenderer.invoke('get-plugins'),
   installPlugin: (zipPath: string) => ipcRenderer.invoke('install-plugin', zipPath),
   uninstallPlugin: (folderName: string) => ipcRenderer.invoke('uninstall-plugin', folderName),
@@ -123,4 +136,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   sendWebhook: (url: string, filePath: string, message?: string) => ipcRenderer.invoke('send-webhook', url, filePath, message),
   verifyPluginZip: (zipPath: string) => ipcRenderer.invoke('verify-plugin-zip', zipPath),
   getAppVersion: () => ipcRenderer.invoke('get-app-version')
-})
+};
+
+contextBridge.exposeInMainWorld('electronAPI', electronAPI);

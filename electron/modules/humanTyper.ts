@@ -1,16 +1,67 @@
 import { ipcMain, globalShortcut, clipboard } from 'electron';
 import { createRequire } from 'node:module';
+import type { HumanTyperConfig } from '../../src/types/global';
 import { appState } from './state';
 
 const require = createRequire(import.meta.url);
-const robot = require('robotjs');
+const robot = require('robotjs') as {
+  typeString: (text: string) => void;
+  keyTap: (key: string, modifier?: string | string[]) => void;
+};
 
 let currentTyperHotkey = '';
 let currentTyperStopHotkey = '';
 let currentTyperPauseHotkey = '';
-let currentTyperConfig: any = null;
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+export interface NormalizedHumanTyperConfig {
+  speed: number;
+  errors: number;
+  thinkPct: number;
+  thinkMin: number;
+  thinkMax: number;
+  enterMode: 'enter' | 'shift+enter';
+}
+
+export function normalizeHumanTyperConfig(config: Partial<HumanTyperConfig> = {}): NormalizedHumanTyperConfig {
+  const rawSpeed = config.speed ?? 95;
+  const rawErrors = config.errors ?? 28;
+  const rawThinkPct = config.thinkPct ?? 35;
+  const rawThinkMin = config.thinkMin ?? 350;
+  const rawThinkMax = config.thinkMax ?? 1400;
+
+  const speed = Number.isFinite(rawSpeed) ? Math.max(1, rawSpeed) : 95;
+  const errors = Number.isFinite(rawErrors) ? Math.max(0, Math.min(100, rawErrors)) : 28;
+  const thinkPct = Number.isFinite(rawThinkPct) ? Math.max(0, Math.min(100, rawThinkPct)) : 35;
+  const thinkMin = Number.isFinite(rawThinkMin) ? Math.max(0, rawThinkMin) : 350;
+  const thinkMax = Number.isFinite(rawThinkMax) ? Math.max(thinkMin, rawThinkMax) : Math.max(thinkMin, 1400);
+  const enterMode = config.enterMode === 'shift+enter' ? 'shift+enter' : 'enter';
+
+  return { speed, errors, thinkPct, thinkMin, thinkMax, enterMode };
+}
+
+export function shouldTriggerChance(pct: number, roll = Math.random()): boolean {
+  if (!Number.isFinite(pct) || pct <= 0) return false;
+  return roll * 100 < pct;
+}
+
+export function broadcastHumanTyper(
+  channel: 'human-typer-state' | 'human-typer-paused' | 'human-typer-error',
+  payload: boolean | string
+) {
+  try {
+    if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
+      appState.mainWindow.webContents.send(channel, payload);
+    }
+    const toolWin = appState.toolWindows?.['humanTyper'];
+    if (toolWin && !toolWin.isDestroyed()) {
+      toolWin.webContents.send(channel, payload);
+    }
+  } catch {
+    // Window may already be destroyed during shutdown
+  }
+}
 
 const getTypoChar = (ch: string) => {
     const lower = ch.toLowerCase();
@@ -29,108 +80,136 @@ const getTypoChar = (ch: string) => {
     return t;
 };
 
-async function runHumanTyper(text: string, config: any) {
+async function runHumanTyper(text: string, config: HumanTyperConfig) {
   appState.typerState.running = true;
   appState.typerState.paused = false;
-  
-  const baseDelay = config.speed || 95;
-  const typoPct = config.errors || 28;
-  const thinkPct = config.thinkPct || 35;
-  const thinkMin = config.thinkMin || 350;
-  const thinkMax = config.thinkMax || 1400;
 
-  await sleep(500);
+  const {
+    speed: baseDelay,
+    errors: typoPct,
+    thinkPct,
+    thinkMin,
+    thinkMax,
+    enterMode,
+  } = normalizeHumanTyperConfig(config);
 
-  let wordTyposRemaining = 0;
-  
-  for (let i = 0; i < text.length; i++) {
-    if (!appState.typerState.running) break;
-    while (appState.typerState.paused) {
-      if (!appState.typerState.running) return;
-      await sleep(100);
-    }
-    
-    const ch = text[i];
-    
-    if (ch === '.' && text.substring(i, i+3) === '...') {
-      try { robot.typeString('...'); } catch (e) {}
-      i += 2;
-      await sleep(baseDelay + 2000);
-      continue;
-    }
+  try {
+    await sleep(500);
 
-    const prev = i > 0 ? text[i-1] : " ";
-    const isWordChar = (c: string) => /[\p{L}\p{N}_]/u.test(c);
-    
-    if (!isWordChar(prev) && isWordChar(ch)) {
-      if (Math.random() * 100 <= typoPct) {
-        wordTyposRemaining = Math.floor(Math.random() * 3) + 1;
+    let wordTyposRemaining = 0;
+
+    for (let i = 0; i < text.length; i++) {
+      if (!appState.typerState.running) break;
+      while (appState.typerState.paused) {
+        if (!appState.typerState.running) break;
+        await sleep(100);
       }
-    }
+      if (!appState.typerState.running) break;
 
-    let actualDelay = baseDelay;
-    const r = Math.random() * 100;
-    if (r <= 14) actualDelay = Math.max(25, baseDelay - 35) + Math.random() * 10;
-    else if (r <= 38) actualDelay = baseDelay + 25 + Math.random() * 60;
-    else actualDelay = Math.max(20, baseDelay - 10) + Math.random() * 20;
+      const ch = text[i];
 
-    if (wordTyposRemaining > 0 && isWordChar(ch) && Math.random() * 100 <= 60) {
-      const wrong = getTypoChar(ch);
-      try { robot.typeString(wrong); } catch(e) {}
-      await sleep(actualDelay);
-      
-      await sleep(140 + Math.random() * 280);
-      robot.keyTap('backspace');
-      await sleep(actualDelay);
-      wordTyposRemaining--;
-    }
-    
-    if (ch === '\n') {
-        robot.keyTap('enter');
-    } else {
+      if (ch === '\r' && text[i + 1] === '\n') {
+        continue;
+      }
+
+      if (ch === '.' && text.substring(i, i + 3) === '...') {
         try {
-            robot.typeString(ch);
-        } catch (e) {
-            const oldClip = clipboard.readText();
-            clipboard.writeText(ch);
-            robot.keyTap('v', 'control');
-            clipboard.writeText(oldClip);
+          robot.typeString('...');
+        } catch {
+          // robotjs may throw if active keyboard layout rejects direct string input
         }
-    }
-    
-    if (ch === ' ') {
-      actualDelay += 15 + Math.random() * 40;
-      if (Math.random() * 100 <= thinkPct) {
-        actualDelay += thinkMin + Math.random() * (thinkMax - thinkMin);
+        i += 2;
+        await sleep(baseDelay + 2000);
+        continue;
       }
-    } else if (ch === '\n') {
-      actualDelay += 220 + Math.random() * 300;
-    } else if (ch === ',') {
-      actualDelay += 1000;
-    } else if (ch === '.' || ch === '!' || ch === '?' || ch === '…') {
-      actualDelay += 2000;
+
+      const prev = i > 0 ? text[i - 1] : ' ';
+      const isWordChar = (c: string) => /[\p{L}\p{N}_]/u.test(c);
+
+      if (!isWordChar(prev) && isWordChar(ch)) {
+        if (shouldTriggerChance(typoPct)) {
+          wordTyposRemaining = Math.floor(Math.random() * 3) + 1;
+        }
+      }
+
+      let actualDelay = baseDelay;
+      const r = Math.random() * 100;
+      if (r <= 14) actualDelay = Math.max(25, baseDelay - 35) + Math.random() * 10;
+      else if (r <= 38) actualDelay = baseDelay + 25 + Math.random() * 60;
+      else actualDelay = Math.max(20, baseDelay - 10) + Math.random() * 20;
+
+      if (typoPct > 0 && wordTyposRemaining > 0 && isWordChar(ch) && Math.random() * 100 <= 60) {
+        const wrong = getTypoChar(ch);
+        try {
+          robot.typeString(wrong);
+        } catch {
+          // Skip typo simulation if robotjs cannot synthesize the character directly
+        }
+        await sleep(actualDelay);
+
+        await sleep(140 + Math.random() * 280);
+        robot.keyTap('backspace');
+        await sleep(actualDelay);
+        wordTyposRemaining--;
+      }
+
+      if (ch === '\n') {
+        if (enterMode === 'shift+enter') {
+          robot.keyTap('enter', 'shift');
+        } else {
+          robot.keyTap('enter');
+        }
+      } else {
+        try {
+          robot.typeString(ch);
+        } catch {
+          const oldClip = clipboard.readText();
+          clipboard.writeText(ch);
+          robot.keyTap('v', 'control');
+          clipboard.writeText(oldClip);
+        }
+      }
+
+      if (ch === ' ') {
+        actualDelay += 15 + Math.random() * 40;
+        if (shouldTriggerChance(thinkPct)) {
+          actualDelay += thinkMin + Math.random() * (thinkMax - thinkMin);
+        }
+      } else if (ch === '\n') {
+        actualDelay += 220 + Math.random() * 300;
+      } else if (ch === ',') {
+        actualDelay += 1000;
+      } else if (ch === '.' || ch === '!' || ch === '?' || ch === '…') {
+        actualDelay += 2000;
+      }
+
+      await sleep(actualDelay);
     }
-    
-    await sleep(actualDelay);
+  } catch (err) {
+    console.error('HumanTyper error:', err);
+    broadcastHumanTyper('human-typer-error', err instanceof Error ? err.message : String(err));
+  } finally {
+    appState.typerState.running = false;
+    appState.typerState.paused = false;
+    broadcastHumanTyper('human-typer-state', false);
+    broadcastHumanTyper('human-typer-paused', false);
   }
-  appState.typerState.running = false;
-  appState.mainWindow?.webContents.send('human-typer-state', false);
 }
 
 export function initHumanTyper() {
-  ipcMain.on('update-human-typer-text', (event, text) => {
+  ipcMain.on('update-human-typer-text', (_event, text: string) => {
       if (appState.appHumanTyperText !== text) {
           if (appState.typerState.running || appState.typerState.paused) {
               appState.typerState.running = false;
               appState.typerState.paused = false;
-              appState.mainWindow?.webContents.send('human-typer-state', false);
-              appState.mainWindow?.webContents.send('human-typer-paused', false);
+              broadcastHumanTyper('human-typer-state', false);
+              broadcastHumanTyper('human-typer-paused', false);
           }
           appState.appHumanTyperText = text;
       }
   });
 
-  ipcMain.on('set-human-typer-config', (event, startHotkey, pauseHotkey, stopHotkey, config) => {
+  ipcMain.on('set-human-typer-config', (_event, startHotkey: string, pauseHotkey: string, stopHotkey: string, config: HumanTyperConfig) => {
     if (currentTyperHotkey && globalShortcut.isRegistered(currentTyperHotkey)) {
       globalShortcut.unregister(currentTyperHotkey);
     }
@@ -144,7 +223,6 @@ export function initHumanTyper() {
     currentTyperHotkey = startHotkey;
     currentTyperPauseHotkey = pauseHotkey;
     currentTyperStopHotkey = stopHotkey;
-    currentTyperConfig = config;
     
     if (startHotkey) {
       try {
@@ -153,17 +231,19 @@ export function initHumanTyper() {
             const text = appState.appHumanTyperText || clipboard.readText();
             if (text) {
                runHumanTyper(text, config);
-               appState.mainWindow?.webContents.send('human-typer-state', true);
-               appState.mainWindow?.webContents.send('human-typer-paused', false);
+               broadcastHumanTyper('human-typer-state', true);
+               broadcastHumanTyper('human-typer-paused', false);
             }
           } else {
             appState.typerState.running = false;
             appState.typerState.paused = false;
-            appState.mainWindow?.webContents.send('human-typer-state', false);
-            appState.mainWindow?.webContents.send('human-typer-paused', false);
+            broadcastHumanTyper('human-typer-state', false);
+            broadcastHumanTyper('human-typer-paused', false);
           }
         });
-      } catch(e) {}
+      } catch (err) {
+        console.error('Failed to register humanTyper start hotkey:', err);
+      }
     }
 
     if (pauseHotkey) {
@@ -171,10 +251,12 @@ export function initHumanTyper() {
         globalShortcut.register(pauseHotkey, () => {
           if (appState.typerState.running) {
             appState.typerState.paused = !appState.typerState.paused;
-            appState.mainWindow?.webContents.send('human-typer-paused', appState.typerState.paused);
+            broadcastHumanTyper('human-typer-paused', appState.typerState.paused);
           }
         });
-      } catch(e) {}
+      } catch (err) {
+        console.error('Failed to register humanTyper pause hotkey:', err);
+      }
     }
     
     if (stopHotkey) {
@@ -182,35 +264,37 @@ export function initHumanTyper() {
         globalShortcut.register(stopHotkey, () => {
            appState.typerState.running = false;
            appState.typerState.paused = false;
-           appState.mainWindow?.webContents.send('human-typer-state', false);
-           appState.mainWindow?.webContents.send('human-typer-paused', false);
+           broadcastHumanTyper('human-typer-state', false);
+           broadcastHumanTyper('human-typer-paused', false);
         });
-      } catch(e) {}
+      } catch (err) {
+        console.error('Failed to register humanTyper stop hotkey:', err);
+      }
     }
   });
 
-  ipcMain.on('start-human-typing', (event, text, config) => {
+  ipcMain.on('start-human-typing', (_event, text: string, config: HumanTyperConfig) => {
       if (appState.typerState.running && appState.typerState.paused) {
           appState.typerState.paused = false;
-          appState.mainWindow?.webContents.send('human-typer-paused', false);
+          broadcastHumanTyper('human-typer-paused', false);
       } else if (!appState.typerState.running && text) {
           runHumanTyper(text, config);
-          appState.mainWindow?.webContents.send('human-typer-state', true);
-          appState.mainWindow?.webContents.send('human-typer-paused', false);
+          broadcastHumanTyper('human-typer-state', true);
+          broadcastHumanTyper('human-typer-paused', false);
       }
   });
 
   ipcMain.on('pause-human-typing', () => {
       if (appState.typerState.running) {
-          appState.typerState.paused = true;
-          appState.mainWindow?.webContents.send('human-typer-paused', true);
+          appState.typerState.paused = !appState.typerState.paused;
+          broadcastHumanTyper('human-typer-paused', appState.typerState.paused);
       }
   });
 
   ipcMain.on('stop-human-typing', () => {
       appState.typerState.running = false;
       appState.typerState.paused = false;
-      appState.mainWindow?.webContents.send('human-typer-state', false);
-      appState.mainWindow?.webContents.send('human-typer-paused', false);
+      broadcastHumanTyper('human-typer-state', false);
+      broadcastHumanTyper('human-typer-paused', false);
   });
 }

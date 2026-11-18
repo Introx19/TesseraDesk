@@ -1,4 +1,4 @@
-/// <reference types="@testing-library/jest-dom/vitest" />
+// @vitest-environment jsdom
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
@@ -16,6 +16,7 @@ vi.mock('../../src/contexts/SettingsContext', () => ({
     libraryFolders: [
       { id: 'folder_1', name: 'My Folder', tools: ['calc'] }
     ],
+    libraryOrder: [],
     updateSettings: mockUpdateSettings,
   })
 }));
@@ -68,13 +69,13 @@ describe('Library Component', () => {
   it('creates a new folder when New Folder button is clicked', () => {
     render(<Library {...mockProps} />);
     
-    const newFolderBtn = screen.getByText('New Folder');
+    const newFolderBtn = screen.getByText('translated_libNewFolder');
     fireEvent.click(newFolderBtn);
     
     expect(mockUpdateSettings).toHaveBeenCalledWith(
       expect.objectContaining({
         libraryFolders: expect.arrayContaining([
-          expect.objectContaining({ name: 'New Folder' })
+          expect.objectContaining({ name: 'translated_libNewFolder' })
         ])
       })
     );
@@ -96,5 +97,33 @@ describe('Library Component', () => {
     const stopwatchBtn = screen.getByText('translated_stopwatch');
     fireEvent.click(stopwatchBtn);
     expect(mockProps.onOpenTool).toHaveBeenCalledWith('stopwatch');
+  });
+
+  it('reorders items via drag-and-drop and filters by search/pinned', () => {
+    render(<Library {...mockProps} />);
+
+    const stopwatchCard = screen.getByTestId('library-item-stopwatch');
+    const devToolsCard = screen.getByTestId('library-item-devTools');
+
+    const dataTransfer = {
+      data: {} as Record<string, string>,
+      setData(key: string, val: string) { this.data[key] = val; },
+      getData(key: string) { return this.data[key] || ''; },
+      effectAllowed: 'copyMove',
+    };
+
+    fireEvent.dragStart(devToolsCard, { dataTransfer });
+    fireEvent.dragOver(stopwatchCard, { dataTransfer });
+    fireEvent.drop(stopwatchCard, { dataTransfer });
+
+    expect(mockUpdateSettings).toHaveBeenCalledWith({
+      libraryOrder: ['folder_1', 'devTools', 'stopwatch'],
+    });
+
+    // Search filters tools
+    const search = screen.getByPlaceholderText('translated_libSearchPlaceholder');
+    fireEvent.change(search, { target: { value: 'calc' } });
+    expect(screen.getByText('translated_calc')).toBeInTheDocument();
+    expect(screen.queryByText('translated_stopwatch')).not.toBeInTheDocument();
   });
 });

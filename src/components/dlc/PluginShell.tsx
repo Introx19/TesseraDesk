@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useSettings } from '../../contexts/SettingsContext';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { t, type Lang } from '../../i18n/texts';
+import { pluginFileUrl } from '../../utils/pluginUrl';
+import type { PluginManifest } from '../../types/global';
 
 interface PluginShellProps {
-  plugin: any;
+  plugin?: PluginManifest;
 }
 
 const AGREED_PLUGINS_KEY = 'tesseradesk-agreed-unverified-plugins';
@@ -34,13 +36,15 @@ function saveAgreedPlugin(id: string) {
  * Plugins must bundle their own React/React-DOM (no more "external" build) since
  * they no longer share the host's React instance.
  */
-function buildPluginBootstrapHtml(scriptUrl: string, cssUrl: string | null): string {
+// eslint-disable-next-line react-refresh/only-export-components -- Exported for unit testing CSP header in bootstrap HTML
+export function buildPluginBootstrapHtml(scriptUrl: string, cssUrl: string | null): string {
   // scriptUrl / cssUrl are plugin://localhost/... URLs, safe to inline: they are built
   // from an absolute filesystem path resolved by the main process, not from user input.
   return `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' plugin:; style-src 'unsafe-inline' plugin:; img-src data: blob: plugin:; font-src data: plugin:; connect-src 'none';" />
 ${cssUrl ? `<link rel="stylesheet" href="${cssUrl}" />` : ''}
 <style>html,body,#plugin-root{height:100%;margin:0;padding:0;}</style>
 </head>
@@ -61,7 +65,7 @@ ${cssUrl ? `<link rel="stylesheet" href="${cssUrl}" />` : ''}
     if (data.__tesseraContext) {
       context.theme = data.context.theme;
       context.language = data.context.language;
-      try { mod && typeof mod.onContextUpdate === 'function' && mod.onContextUpdate(data.context); } catch (err) {}
+      try { mod && typeof mod.onContextUpdate === 'function' && mod.onContextUpdate(data.context); } catch (err) { console.error('Plugin onContextUpdate error:', err); }
     }
   });
 
@@ -117,24 +121,30 @@ ${cssUrl ? `<link rel="stylesheet" href="${cssUrl}" />` : ''}
 
 export default function PluginShell({ plugin }: PluginShellProps) {
   const [status, setStatus] = useState<'loading' | 'mounted' | 'error'>('loading');
-  const [error, setError] = useState<string | null>(null);
   const { theme, language } = useSettings();
-  const tr = (key: any) => t(language as Lang, key);
+  const tr = (key: Parameters<typeof t>[1]) => t(language as Lang, key);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const contextRef = useRef({ theme, language });
+
+  useEffect(() => {
+    contextRef.current = { theme, language };
+  }, [theme, language]);
 
   // A plugin is "trusted" if it's verified by signature OR user already agreed to it before
-  const isVerified = plugin.isVerified === true;
-  const wasAgreed = getAgreedPlugins().has(plugin.id);
+  const pluginId = plugin?.id ?? '';
+  const isVerified = plugin?.isVerified === true;
+  const wasAgreed = plugin ? getAgreedPlugins().has(plugin.id) : false;
   const [agreedToRisk, setAgreedToRisk] = useState(isVerified || wasAgreed);
 
   const handleAgree = () => {
+    if (!plugin) return;
     saveAgreedPlugin(plugin.id);
     setAgreedToRisk(true);
   };
 
   // Bridge: respond to calls coming from inside the sandboxed iframe.
   useEffect(() => {
-    if (!agreedToRisk) return;
+    if (!agreedToRisk || !pluginId) return;
 
     const onMessage = async (event: MessageEvent) => {
       // Only accept messages from this plugin's own iframe, never from anywhere else.
@@ -145,7 +155,7 @@ export default function PluginShell({ plugin }: PluginShellProps) {
       if (data.__tesseraReady) {
         // Plugin's bootstrap doc has attached its listener; safe to send initial context now.
         iframeRef.current.contentWindow?.postMessage(
-          { __tesseraInit: true, context: { theme, language } },
+          { __tesseraInit: true, context: contextRef.current },
           '*'
         );
         return;
@@ -157,13 +167,15 @@ export default function PluginShell({ plugin }: PluginShellProps) {
       }
 
       if (data.__tesseraError) {
+        if (data.message) {
+          console.error('Plugin load error:', data.message);
+        }
         setStatus('error');
-        setError(data.message || 'Failed to load plugin');
         return;
       }
 
       if (data.__tesseraCall) {
-        let result: any = null;
+        let result: string | boolean | null = null;
         try {
           switch (data.type) {
             case 'clipboard-write':
@@ -192,10 +204,7 @@ export default function PluginShell({ plugin }: PluginShellProps) {
 
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-    // theme/language are intentionally not in deps beyond the init handshake;
-    // live updates are pushed by the separate effect below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agreedToRisk, plugin.id]);
+  }, [agreedToRisk, pluginId]);
 
   // Push live theme/language updates into the running plugin.
   useEffect(() => {
@@ -206,9 +215,13 @@ export default function PluginShell({ plugin }: PluginShellProps) {
     );
   }, [theme, language, status]);
 
+  if (!plugin) {
+    return null;
+  }
+
   if (!agreedToRisk) {
     return (
-      <div className="flex flex-col items-center justify-center h-full p-6 text-center space-y-4">
+      <div className="flex flex-col items-center justify-center h-full p-6 text-center space-y-4 overflow-y-auto">
         <div className="w-16 h-16 bg-red-500/20 text-red-500 rounded-full flex items-center justify-center">
           <AlertCircle size={32} />
         </div>
@@ -235,16 +248,13 @@ export default function PluginShell({ plugin }: PluginShellProps) {
       <div className="flex flex-col items-center justify-center h-full p-4 text-center">
         <AlertCircle size={48} className="text-red-500 mb-4" />
         <p className="text-red-500 font-bold">{tr('dlcLoadError')}{plugin.name}</p>
-        <p className="text-sm opacity-50 mt-2">{error}</p>
+        <p className="text-sm opacity-50 mt-2">{tr('pluginLoadError')}</p>
       </div>
     );
   }
 
-  const absPath = String(plugin.mainPath).replace(/\\/g, '/');
-  const scriptUrl = `plugin://localhost/${absPath}`;
-  const cssUrl = plugin.hasCss
-    ? `plugin://localhost/${String(plugin.absolutePath).replace(/\\/g, '/').replace(/^([A-Za-z]):\//, '$1/')}/style.css`
-    : null;
+  const scriptUrl = pluginFileUrl(String(plugin.mainPath));
+  const cssUrl = plugin.hasCss ? pluginFileUrl(String(plugin.absolutePath), 'style.css') : null;
   const bootstrapHtml = buildPluginBootstrapHtml(scriptUrl, cssUrl);
 
   return (

@@ -1,4 +1,4 @@
-/// <reference types="@testing-library/jest-dom/vitest" />
+// @vitest-environment jsdom
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
@@ -26,18 +26,21 @@ vi.mock('../../src/components/settings/SettingsDataTab', () => ({ default: () =>
 vi.mock('../../src/components/settings/SettingsAboutTab', () => ({ default: () => <div data-testid="tab-about">About Tab</div> }));
 
 describe('Settings Component', () => {
+  let mockElectronAPI: { resizeWindow: ReturnType<typeof vi.fn> };
+
   beforeEach(() => {
     vi.clearAllMocks();
     
     // Mock the window.electronAPI
-    (window as any).electronAPI = {
+    mockElectronAPI = {
       resizeWindow: vi.fn(),
     };
+    (window as unknown as { electronAPI: typeof mockElectronAPI }).electronAPI = mockElectronAPI;
   });
 
-  it('calls window.electronAPI.resizeWindow on mount', () => {
+  it('does not force hardcoded resizeWindow(650, 650) on mount (uses toolsRegistry sizing)', () => {
     render(<Settings />);
-    expect((window as any).electronAPI.resizeWindow).toHaveBeenCalledWith(650, 650);
+    expect(mockElectronAPI.resizeWindow).not.toHaveBeenCalled();
   });
 
   it('renders all tab buttons in the sidebar', () => {
@@ -87,5 +90,80 @@ describe('Settings Component', () => {
     
     const dataTab = screen.getByTestId('tab-data');
     expect(dataTab).toBeInTheDocument();
+  });
+});
+
+describe('SettingsProvider granular IPC effects', () => {
+  it('does not call updateShortcuts or setStartupMode again when bgOpacity changes, and cleans up toggle listener', async () => {
+    localStorage.clear();
+    const actualSettings = await vi.importActual<typeof import('../../src/contexts/SettingsContext')>(
+      '../../src/contexts/SettingsContext'
+    );
+    const { SettingsProvider, useSettings } = actualSettings;
+
+    const unsubToggle = vi.fn();
+    const api = {
+      updateShortcuts: vi.fn(),
+      setStartupMode: vi.fn(),
+      setHumanTyperConfig: vi.fn(),
+      setAutoclickerConfig: vi.fn(),
+      updateAiKey: vi.fn(),
+      onToggleGlobalShortcuts: vi.fn().mockReturnValue(unsubToggle),
+    };
+    (window as unknown as { electronAPI: typeof api }).electronAPI = api;
+
+    function TestConsumer() {
+      const { bgOpacity, globalShortcutsEnabled, updateSettings } = useSettings();
+      return (
+        <div>
+          <span data-testid="opacity-val">{bgOpacity}</span>
+          <span data-testid="shortcuts-enabled">{String(globalShortcutsEnabled)}</span>
+          <button data-testid="set-opacity" onClick={() => updateSettings({ bgOpacity: 0.75 })}>
+            Set Opacity
+          </button>
+          <button data-testid="disable-shortcuts" onClick={() => updateSettings({ globalShortcutsEnabled: false })}>
+            Disable Shortcuts
+          </button>
+        </div>
+      );
+    }
+
+    const { unmount } = render(
+      <SettingsProvider>
+        <TestConsumer />
+      </SettingsProvider>
+    );
+
+    expect(api.updateShortcuts).toHaveBeenCalledTimes(1);
+    expect(api.setStartupMode).toHaveBeenCalledTimes(1);
+    expect(api.setHumanTyperConfig).toHaveBeenCalledTimes(1);
+    expect(api.setAutoclickerConfig).toHaveBeenCalledTimes(1);
+    expect(api.setAutoclickerConfig).toHaveBeenCalledWith('F6', 100, 'ms', 'left', 0, 10);
+    expect(api.updateAiKey).not.toHaveBeenCalled();
+
+    api.updateShortcuts.mockClear();
+    api.setStartupMode.mockClear();
+    api.setHumanTyperConfig.mockClear();
+    api.setAutoclickerConfig.mockClear();
+    api.updateAiKey.mockClear();
+
+    fireEvent.click(screen.getByTestId('set-opacity'));
+    expect(screen.getByTestId('opacity-val')).toHaveTextContent('0.75');
+    expect(document.documentElement.style.getPropertyValue('--bg-opacity')).toBe('0.75');
+
+    expect(api.updateShortcuts).not.toHaveBeenCalled();
+    expect(api.setStartupMode).not.toHaveBeenCalled();
+    expect(api.setHumanTyperConfig).not.toHaveBeenCalled();
+    expect(api.setAutoclickerConfig).not.toHaveBeenCalled();
+    expect(api.updateAiKey).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('disable-shortcuts'));
+    expect(screen.getByTestId('shortcuts-enabled')).toHaveTextContent('false');
+    expect(api.setAutoclickerConfig).toHaveBeenCalledWith('', 100, 'ms', 'left', 0, 10);
+    expect(api.setHumanTyperConfig).toHaveBeenCalledWith('', '', '', expect.objectContaining({ enterMode: 'enter' }));
+    expect(api.setStartupMode).not.toHaveBeenCalled();
+
+    unmount();
+    expect(unsubToggle).toHaveBeenCalledTimes(1);
   });
 });

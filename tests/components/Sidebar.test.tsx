@@ -1,17 +1,19 @@
-/// <reference types="@testing-library/jest-dom/vitest" />
+// @vitest-environment jsdom
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import Sidebar from '../../src/components/Sidebar';
 
 // Mock the context
+const mockUpdateSettings = vi.hoisted(() => vi.fn());
+
 vi.mock('../../src/contexts/SettingsContext', () => ({
   useSettings: () => ({
     language: 'en',
     activeTools: { stopwatch: true, calc: true },
     pinnedTools: { stopwatch: true, calc: true },
     pinnedOrder: ['stopwatch', 'calc'],
-    updateSettings: vi.fn(),
+    updateSettings: mockUpdateSettings,
     dndMode: false,
     bgOpacity: 0.9,
   })
@@ -77,5 +79,25 @@ describe('Sidebar Component', () => {
     
     fireEvent.click(expandBtn);
     expect(mockProps.toggleCompact).toHaveBeenCalled();
+  });
+
+  it('reorders pinnedOrder via drag and drop', () => {
+    render(<Sidebar {...mockProps} />);
+    const stopwatchBtn = document.getElementById('nav-stopwatch')!;
+    const calcBtn = document.getElementById('nav-calc')!;
+
+    const dataTransfer = {
+      setData: vi.fn(),
+      getData: vi.fn(() => 'calc'),
+      effectAllowed: 'move',
+    };
+
+    fireEvent.dragStart(calcBtn, { dataTransfer });
+    fireEvent.dragOver(stopwatchBtn, { dataTransfer });
+    fireEvent.drop(stopwatchBtn, { dataTransfer });
+
+    expect(mockUpdateSettings).toHaveBeenCalledWith({
+      pinnedOrder: ['calc', 'stopwatch'],
+    });
   });
 });
