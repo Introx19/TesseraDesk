@@ -215,9 +215,10 @@ describe('ReminderScheduler', () => {
     ]);
     render(<ReminderScheduler />);
     expect(showNotification).toHaveBeenCalledTimes(3);
-    expect(audioCtxInstances).toHaveLength(1);
-    expect(audioCtxInstances[0].gains[0].gain.setValueAtTime).toHaveBeenCalledWith(0.5, 0);
-    expect(audioInstances).toHaveLength(0);
+    expect(audioCtxInstances).toHaveLength(0);
+    expect(audioInstances).toHaveLength(1);
+    expect(audioInstances[0].src).toContain('bell.mp3');
+    expect(audioInstances[0].volume).toBeCloseTo(0.5);
   });
 
   it('plays custom file sound via media:/// when timerSound is a local path', () => {

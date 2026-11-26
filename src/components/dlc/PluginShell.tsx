@@ -3,6 +3,7 @@ import { useSettings } from '../../contexts/SettingsContext';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { t, type Lang } from '../../i18n/texts';
 import { pluginFileUrl } from '../../utils/pluginUrl';
+import { isSafeExternalUrl } from '../../utils/externalUrl';
 import type { PluginManifest } from '../../types/global';
 
 interface PluginShellProps {
@@ -10,6 +11,21 @@ interface PluginShellProps {
 }
 
 const AGREED_PLUGINS_KEY = 'tesseradesk-agreed-unverified-plugins';
+const BUG_REPORT_URL = 'https://tesseradesk-backend.vercel.app/api/bug-report';
+const PLUGIN_STORAGE_KEY_RE = /^[a-zA-Z0-9._-]{1,64}$/;
+const MAX_STORAGE_VALUE_LEN = 16384;
+const MAX_STORAGE_KEYS_PER_PLUGIN = 32;
+const BUG_REPORT_COOLDOWN_MS = 15000;
+const MAX_BUG_REPORT_LEN = 2000;
+
+function countKeysWithPrefix(prefix: string): number {
+  let n = 0;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith(prefix)) n++;
+  }
+  return n;
+}
 
 function getAgreedPlugins(): Set<string> {
   try {
@@ -65,7 +81,8 @@ ${cssUrl ? `<link rel="stylesheet" href="${cssUrl}" />` : ''}
     if (data.__tesseraContext) {
       context.theme = data.context.theme;
       context.language = data.context.language;
-      try { mod && typeof mod.onContextUpdate === 'function' && mod.onContextUpdate(data.context); } catch (err) { console.error('Plugin onContextUpdate error:', err); }
+      context.isFullscreen = Boolean(data.context.isFullscreen);
+      try { mod && typeof mod.onContextUpdate === 'function' && mod.onContextUpdate(context); } catch (err) { console.error('Plugin onContextUpdate error:', err); }
     }
   });
 
@@ -80,6 +97,13 @@ ${cssUrl ? `<link rel="stylesheet" href="${cssUrl}" />` : ''}
   const context = {
     theme: null,
     language: null,
+    isFullscreen: false,
+    reportBug: (d) => callHost('report-bug', d),
+    storage: {
+      get: (k) => callHost('storage-get', k),
+      set: (k, v) => callHost('storage-set', { key: k, value: v }),
+      remove: (k) => callHost('storage-remove', k),
+    },
     writeTextToClipboard: (text) => callHost('clipboard-write', text),
     readTextFromClipboard: () => callHost('clipboard-read'),
     openExternal: (url) => callHost('open-external', url),
@@ -96,6 +120,7 @@ ${cssUrl ? `<link rel="stylesheet" href="${cssUrl}" />` : ''}
           if (e.data && e.data.__tesseraInit) {
             context.theme = e.data.context.theme;
             context.language = e.data.context.language;
+            context.isFullscreen = Boolean(e.data.context.isFullscreen);
             window.removeEventListener('message', onInit);
             resolve();
           }
@@ -124,14 +149,24 @@ export default function PluginShell({ plugin }: PluginShellProps) {
   const { theme, language } = useSettings();
   const tr = (key: Parameters<typeof t>[1]) => t(language as Lang, key);
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const contextRef = useRef({ theme, language });
+  const contextRef = useRef({ theme, language, isFullscreen: false });
+  const lastBugReportAtRef = useRef(0);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   useEffect(() => {
-    contextRef.current = { theme, language };
-  }, [theme, language]);
+    const unsub = window.electronAPI?.onWindowFullscreen?.((fs) => setIsFullscreen(fs));
+    return () => {
+      unsub?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    contextRef.current = { theme, language, isFullscreen };
+  }, [theme, language, isFullscreen]);
 
   // A plugin is "trusted" if it's verified by signature OR user already agreed to it before
   const pluginId = plugin?.id ?? '';
+  const storagePrefix = 'tesseradesk-plugin-storage:' + pluginId + ':';
   const isVerified = plugin?.isVerified === true;
   const wasAgreed = plugin ? getAgreedPlugins().has(plugin.id) : false;
   const [agreedToRisk, setAgreedToRisk] = useState(isVerified || wasAgreed);
@@ -175,9 +210,81 @@ export default function PluginShell({ plugin }: PluginShellProps) {
       }
 
       if (data.__tesseraCall) {
-        let result: string | boolean | null = null;
+        let result: string | boolean | null | { ok: boolean; error?: string } = null;
         try {
           switch (data.type) {
+            case 'report-bug': {
+              const raw = data.payload;
+              const desc = typeof raw === 'string' ? raw.trim() : '';
+              if (!desc || desc.length > MAX_BUG_REPORT_LEN) {
+                result = { ok: false, error: 'Invalid bug description' };
+                break;
+              }
+              if (Date.now() - lastBugReportAtRef.current < BUG_REPORT_COOLDOWN_MS) {
+                result = { ok: false, error: 'Please wait before sending another report' };
+                break;
+              }
+              const sanitized = desc.replace(/@(everyone|here)/gi, '@\u200b$1');
+              const content = `**🐛 Bug Report (Plugin: ${plugin?.name || pluginId}${plugin?.version ? ' v' + plugin.version : ''})**\n> ${sanitized}`;
+              try {
+                const res = await fetch(BUG_REPORT_URL, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ content }),
+                });
+                if (res.ok) {
+                  lastBugReportAtRef.current = Date.now();
+                  result = { ok: true };
+                } else {
+                  result = { ok: false, error: 'HTTP ' + res.status };
+                }
+              } catch {
+                result = { ok: false, error: 'Network error' };
+              }
+              break;
+            }
+            case 'storage-get': {
+              const key = data.payload;
+              result = typeof key === 'string' && PLUGIN_STORAGE_KEY_RE.test(key)
+                ? localStorage.getItem(storagePrefix + key)
+                : null;
+              break;
+            }
+            case 'storage-set': {
+              const p = data.payload;
+              if (
+                !p || typeof p !== 'object' ||
+                typeof p.key !== 'string' || !PLUGIN_STORAGE_KEY_RE.test(p.key) ||
+                typeof p.value !== 'string' || p.value.length > MAX_STORAGE_VALUE_LEN
+              ) {
+                result = false;
+                break;
+              }
+              try {
+                if (
+                  localStorage.getItem(storagePrefix + p.key) === null &&
+                  countKeysWithPrefix(storagePrefix) >= MAX_STORAGE_KEYS_PER_PLUGIN
+                ) {
+                  result = false;
+                  break;
+                }
+                localStorage.setItem(storagePrefix + p.key, p.value);
+                result = true;
+              } catch {
+                result = false;
+              }
+              break;
+            }
+            case 'storage-remove': {
+              const key = data.payload;
+              if (typeof key !== 'string' || !PLUGIN_STORAGE_KEY_RE.test(key)) {
+                result = false;
+                break;
+              }
+              localStorage.removeItem(storagePrefix + key);
+              result = true;
+              break;
+            }
             case 'clipboard-write':
               await navigator.clipboard.writeText(data.payload);
               result = true;
@@ -186,8 +293,12 @@ export default function PluginShell({ plugin }: PluginShellProps) {
               result = await navigator.clipboard.readText();
               break;
             case 'open-external':
-              window.electronAPI?.openExternal(data.payload);
-              result = true;
+              if (isSafeExternalUrl(data.payload)) {
+                window.electronAPI?.openExternal(data.payload);
+                result = true;
+              } else {
+                result = false;
+              }
               break;
             default:
               result = null;
@@ -195,7 +306,7 @@ export default function PluginShell({ plugin }: PluginShellProps) {
         } catch {
           result = null;
         }
-        iframeRef.current.contentWindow?.postMessage(
+        iframeRef.current?.contentWindow?.postMessage(
           { __tesseraReply: true, id: data.id, result },
           '*'
         );
@@ -204,16 +315,16 @@ export default function PluginShell({ plugin }: PluginShellProps) {
 
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [agreedToRisk, pluginId]);
+  }, [agreedToRisk, pluginId, plugin?.name, plugin?.version, storagePrefix]);
 
   // Push live theme/language updates into the running plugin.
   useEffect(() => {
     if (status !== 'mounted' || !iframeRef.current) return;
     iframeRef.current.contentWindow?.postMessage(
-      { __tesseraContext: true, context: { theme, language } },
+      { __tesseraContext: true, context: { theme, language, isFullscreen } },
       '*'
     );
-  }, [theme, language, status]);
+  }, [theme, language, isFullscreen, status]);
 
   if (!plugin) {
     return null;

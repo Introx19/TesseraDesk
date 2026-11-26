@@ -32,6 +32,7 @@ vi.mock('../../src/components/Sidebar', () => ({
       Sidebar
       <button data-testid="btn-library" onClick={() => openToolOption('library')}>Library</button>
       <button data-testid="btn-compact" onClick={() => toggleCompact()}>Compact</button>
+      <button data-testid="btn-window-plugin" onClick={() => openToolOption('plugin-com.test.windowed')}>WindowedPlugin</button>
     </div>
   )
 }));
@@ -50,6 +51,7 @@ vi.mock('../../src/components/ReminderScheduler', () => ({ default: () => null }
 
 type MockElectronAPI = {
   getPlugins: ReturnType<typeof vi.fn>;
+  openToolWindow: ReturnType<typeof vi.fn>;
   setCompactMode: ReturnType<typeof vi.fn>;
   setMiniMode: ReturnType<typeof vi.fn>;
   setAlwaysOnTop: ReturnType<typeof vi.fn>;
@@ -79,6 +81,7 @@ beforeEach(() => {
   pluginsPromise = Promise.resolve([]);
   mockElectronAPI = {
     getPlugins: vi.fn().mockReturnValue(pluginsPromise),
+    openToolWindow: vi.fn(),
     setCompactMode: vi.fn(),
     setMiniMode: vi.fn(),
     setAlwaysOnTop: vi.fn(),
@@ -142,6 +145,26 @@ describe('App Shell Component', () => {
     // иначе уход в виджет убивал бы идущий таймер и секундомер
     expect(document.querySelector('.main-content')).toBeInTheDocument();
     expect(document.querySelector('.main-content')).toHaveStyle({ display: 'none' });
+    expect(screen.getByTestId('stopwatch')).toBeInTheDocument();
+  });
+
+  it('opens a plugin with openInWindow in a separate tool window instead of inline tab', async () => {
+    pluginsPromise = Promise.resolve([
+      {
+        id: 'com.test.windowed',
+        name: 'Windowed Plugin',
+        absolutePath: 'C:/plugins/windowed',
+        folderName: 'windowed',
+        openInWindow: true,
+        windowSize: { width: 1200, height: 800, minWidth: 820, minHeight: 560 },
+      },
+    ]);
+    mockElectronAPI.getPlugins.mockReturnValue(pluginsPromise);
+    await renderApp();
+
+    fireEvent.click(screen.getByTestId('btn-window-plugin'));
+
+    expect(mockElectronAPI.openToolWindow).toHaveBeenCalledWith('plugin-com.test.windowed');
     expect(screen.getByTestId('stopwatch')).toBeInTheDocument();
   });
 });

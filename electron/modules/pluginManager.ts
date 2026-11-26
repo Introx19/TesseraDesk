@@ -25,6 +25,56 @@ export function getPluginsDir(): string {
   return path.join(app.getPath('userData'), 'plugins');
 }
 
+export interface PluginWindowConfig {
+  width?: number;
+  height?: number;
+  minWidth?: number;
+  minHeight?: number;
+  alwaysOnTop?: boolean;
+  transparent?: boolean;
+  edgeToEdge?: boolean;
+}
+
+const clampWindowDim = (val: unknown, min: number, max: number): number | undefined => {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return undefined;
+  return Math.min(Math.max(Math.round(val), min), max);
+};
+
+/** Читает параметры отдельного окна (windowSize) из manifest.json установленного плагина. */
+export function getPluginWindowConfig(pluginId: string): PluginWindowConfig | null {
+  try {
+    const pluginsDir = getPluginsDir();
+    if (!fs.existsSync(pluginsDir)) return null;
+    const folders = fs.readdirSync(pluginsDir, { withFileTypes: true });
+    for (const folder of folders) {
+      if (!folder.isDirectory()) continue;
+      const manifestPath = path.join(pluginsDir, folder.name, 'manifest.json');
+      if (!fs.existsSync(manifestPath)) continue;
+      try {
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8')) as Record<string, unknown>;
+        if (manifest.id !== pluginId) continue;
+        const ws = manifest.windowSize;
+        if (!ws || typeof ws !== 'object') return null;
+        const rec = ws as Record<string, unknown>;
+        return {
+          width: clampWindowDim(rec.width, 320, 3840),
+          height: clampWindowDim(rec.height, 240, 2160),
+          minWidth: clampWindowDim(rec.minWidth, 300, 3840),
+          minHeight: clampWindowDim(rec.minHeight, 240, 2160),
+          alwaysOnTop: typeof rec.alwaysOnTop === 'boolean' ? rec.alwaysOnTop : undefined,
+          transparent: typeof rec.transparent === 'boolean' ? rec.transparent : undefined,
+          edgeToEdge: typeof rec.edgeToEdge === 'boolean' ? rec.edgeToEdge : undefined,
+        };
+      } catch {
+        // Игнорируем повреждённый manifest.json конкретного плагина
+      }
+    }
+  } catch (err) {
+    console.error('Failed to read plugin window config:', err);
+  }
+  return null;
+}
+
 export function initPluginManager() {
   const PLUGINS_DIR = getPluginsDir();
 

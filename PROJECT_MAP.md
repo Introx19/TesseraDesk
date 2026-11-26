@@ -1,6 +1,6 @@
 # Карта проекта TesseraDesk
 
-Актуально для **v1.9.0** (`d:\Yarik\Antigravity projects\flowdesk`).
+Актуально для **v1.9.1** (`d:\Yarik\Antigravity projects\flowdesk`).
 Настольный пакет утилит для Windows на **Electron + React + TypeScript + Vite**: продуктивность, математика и наука, захват/редактирование скриншотов, автоматизация ввода, AI-обработка текста (Gemini) и песочница плагинов.
 
 ---

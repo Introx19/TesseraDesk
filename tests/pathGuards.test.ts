@@ -8,6 +8,8 @@ import {
   isSafeFolderName,
   isSafePluginSubpath,
   getPluginMime,
+  getPluginResponseHeaders,
+  isSafeExternalUrl,
   resolvePluginRequestPath,
   resolveMediaRequestPath,
   isAllowedMediaPath,
@@ -268,5 +270,75 @@ describe('isSafePluginSubpath', () => {
     }
     expect(isSafePluginSubpath(PLUGINS + '\\p1', 123, 'win32')).toBe(false);
     expect(isSafePluginSubpath(PLUGINS + '\\p1', undefined, 'win32')).toBe(false);
+  });
+});
+
+describe('isSafeExternalUrl', () => {
+  it('accepts valid http and https URLs within length bounds', () => {
+    expect(isSafeExternalUrl('https://example.com')).toBe(true);
+    expect(isSafeExternalUrl('https://example.com/docs?page=1#top')).toBe(true);
+    expect(isSafeExternalUrl('http://localhost:3000/status')).toBe(true);
+    expect(isSafeExternalUrl('HTTPS://EXAMPLE.COM/Path')).toBe(true);
+
+    const exact2048 = 'https://example.com/' + 'a'.repeat(2048 - 'https://example.com/'.length);
+    expect(exact2048.length).toBe(2048);
+    expect(isSafeExternalUrl(exact2048)).toBe(true);
+  });
+
+  it('rejects dangerous protocols, custom URIs, malformed URLs, control characters, and oversized strings', () => {
+    const rejected: unknown[] = [
+      'file:///C:/Windows/System32/calc.exe',
+      'javascript:alert(1)',
+      'data:text/html,<script>alert(1)</script>',
+      'plugin://localhost/C:/plugins/p1/index.js',
+      'ms-msdt:/id PCWDiagnostic /skip force',
+      'customapp://open/something',
+      'mailto:user@example.com',
+      'vbscript:msgbox(1)',
+      'https://example.com/\x00',
+      'https://example.com/\n',
+      'https://example.com/\r\n',
+      'https://example.com/\tfoo',
+      'https://example.com/\x1f',
+      'https://example.com/\x7f',
+      'java\tscript:alert(1)',
+      'https://example.com/' + 'a'.repeat(2029), // 2049 chars
+      '',
+      'not a url',
+      '//example.com/path',
+      'https://',
+      'http://',
+      null,
+      undefined,
+      12345,
+      { url: 'https://example.com' },
+    ];
+
+    for (const bad of rejected) {
+      expect(isSafeExternalUrl(bad)).toBe(false);
+    }
+  });
+});
+
+describe('getPluginResponseHeaders', () => {
+  it('sets Access-Control-Allow-Origin: * only for image/* MIME types', () => {
+    for (const imageMime of ['image/webp', 'image/jpeg', 'image/png', 'image/gif', 'image/svg+xml', 'image/x-icon']) {
+      expect(getPluginResponseHeaders(imageMime)).toEqual({
+        'Content-Type': imageMime,
+        'X-Content-Type-Options': 'nosniff',
+        'Access-Control-Allow-Origin': '*',
+      });
+    }
+  });
+
+  it('omits Access-Control-Allow-Origin for non-image MIME types', () => {
+    for (const nonImageMime of ['application/javascript', 'application/json', 'text/css', 'font/woff', 'font/woff2', 'font/ttf']) {
+      const headers = getPluginResponseHeaders(nonImageMime);
+      expect(headers).toEqual({
+        'Content-Type': nonImageMime,
+        'X-Content-Type-Options': 'nosniff',
+      });
+      expect(headers).not.toHaveProperty('Access-Control-Allow-Origin');
+    }
   });
 });

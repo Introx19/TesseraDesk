@@ -85,12 +85,15 @@ function App() {
   const [showCommandPalette, setShowCommandPalette] = useState(false);
 
   const [plugins, setPlugins] = useState<PluginManifest[]>([]);
+  const [pluginsLoaded, setPluginsLoaded] = useState<boolean>(() => !window.electronAPI?.getPlugins);
 
   const refreshPlugins = () => {
     if (window.electronAPI?.getPlugins) {
       window.electronAPI.getPlugins().then(list => {
         setPlugins(list);
-      }).catch(e => console.error('FAILED TO LOAD PLUGINS:', e));
+      }).catch(e => console.error('FAILED TO LOAD PLUGINS:', e)).finally(() => {
+        setPluginsLoaded(true);
+      });
     }
   };
 
@@ -215,13 +218,17 @@ function App() {
       const toolId = route;
       let size = getToolConfig(toolId)?.minSize;
       if (!size && toolId.startsWith('plugin-')) {
-        size = { width: 400, height: 400 };
+        const pluginId = getPluginIdFromRoute(toolId);
+        const matched = pluginId ? plugins.find(p => p.id === pluginId) : undefined;
+        const minW = typeof matched?.windowSize?.minWidth === 'number' ? Math.max(300, matched.windowSize.minWidth) : 400;
+        const minH = typeof matched?.windowSize?.minHeight === 'number' ? Math.max(240, matched.windowSize.minHeight) : 400;
+        size = { width: minW, height: minH };
       }
       if (size && window.electronAPI?.ensureMinimumSize) {
         window.electronAPI.ensureMinimumSize(size.width, size.height);
       }
     }
-  }, [hash, route]);
+  }, [hash, route, plugins]);
   
   // Хуки должны вызываться до любых ранних return (правила хуков React), поэтому этот блок стоит здесь.
   const modal = useModal();
@@ -285,7 +292,9 @@ function App() {
     const pluginId = routePluginId;
     const plugin = plugins.find(p => p.id === pluginId);
     if (plugin) {
-      return <ToolWindowShell><Suspense fallback={null}><PluginShell plugin={plugin} /></Suspense></ToolWindowShell>;
+      return <ToolWindowShell edgeToEdge={Boolean(plugin.windowSize?.edgeToEdge)}><Suspense fallback={null}><PluginShell plugin={plugin} /></Suspense></ToolWindowShell>;
+    } else if (!pluginsLoaded) {
+      return <ToolWindowShell>{null}</ToolWindowShell>;
     } else {
       return <ToolWindowShell><div className="p-4 text-red-500">{t(language as Lang, 'pluginLoadingNotFound').replace('{id}', pluginId)}</div></ToolWindowShell>;
     }
@@ -369,6 +378,14 @@ function App() {
     if (tool === 'superHumanizer' && window.electronAPI) {
       window.electronAPI.openToolWindow(tool);
       return;
+    }
+    if (tool.startsWith('plugin-') && window.electronAPI) {
+      const pluginId = tool.slice('plugin-'.length);
+      const matched = plugins.find(p => p.id === pluginId);
+      if (matched?.openInWindow) {
+        window.electronAPI.openToolWindow(tool);
+        return;
+      }
     }
     if (isCompact && window.electronAPI) {
       window.electronAPI.openToolWindow(tool);

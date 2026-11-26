@@ -855,6 +855,8 @@ export const translations = {
     screenshotCopied: "Copied to clipboard",
     screenshotSaved: "Screenshot saved",
     screenshotNoText: "No text detected",
+    notesCollapseTools: "Collapse tools",
+    notesExpandTools: "Expand tools",
   },
   ru: {
     stopwatch: "Секундомер",
@@ -1713,6 +1715,8 @@ export const translations = {
     screenshotCopied: "Скопировано в буфер",
     screenshotSaved: "Скриншот сохранён",
     screenshotNoText: "Текст не найден",
+    notesCollapseTools: "Свернуть инструменты",
+    notesExpandTools: "Развернуть инструменты",
   }
 };
 

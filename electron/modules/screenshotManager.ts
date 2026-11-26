@@ -20,8 +20,8 @@ export async function takeScreenshot(multiMode: boolean = false) {
     const sources = await desktopCapturer.getSources({
       types: ['screen'],
       thumbnailSize: { 
-        width: currentDisplay.size.width * scaleFactor, 
-        height: currentDisplay.size.height * scaleFactor 
+        width: Math.round(currentDisplay.size.width * scaleFactor), 
+        height: Math.round(currentDisplay.size.height * scaleFactor) 
       }
     });
     
@@ -89,7 +89,9 @@ export async function takeScreenshot(multiMode: boolean = false) {
         }
       });
     } else {
+      appState.selectWindow.setResizable(true);
       appState.selectWindow.setBounds(currentDisplay.bounds);
+      appState.selectWindow.setResizable(false);
       appState.selectWindow.webContents.send('load-screenshot-data', dataUrl);
       appState.selectWindow.show();
     }

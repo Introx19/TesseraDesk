@@ -3,6 +3,16 @@ export interface FileFilter {
   extensions: string[];
 }
 
+export interface PluginWindowSize {
+  width?: number;
+  height?: number;
+  minWidth?: number;
+  minHeight?: number;
+  alwaysOnTop?: boolean;
+  transparent?: boolean;
+  edgeToEdge?: boolean;
+}
+
 export interface PluginManifest {
   id: string;
   name: string;
@@ -16,6 +26,8 @@ export interface PluginManifest {
   folderName: string;
   hasCss?: boolean;
   isVerified?: boolean;
+  openInWindow?: boolean;
+  windowSize?: PluginWindowSize;
 }
 
 export interface ShortcutsConfig {
@@ -93,6 +105,7 @@ export interface ElectronAPI {
   ensureMinimumSize: (w: number, h: number) => void;
   windowMaximize: () => void;
   windowToggleMaximize?: () => void;
+  windowToggleFullscreen?: () => void;
   openPaint: (filePath?: string) => void;
   openPaintWithImage: (dataUrl: string) => void;
   requestScreenshotData?: () => void;
@@ -138,6 +151,7 @@ export interface ElectronAPI {
   setAutoclickerConfig: (hotkey: string, interval: number, intervalUnit: 'ms' | 's' | 'm', button: 'left' | 'right' | 'middle', randomizeMs: number, clickDelay: number) => void;
   onAutoclickerStateChanged: (callback: (isActive: boolean) => void) => () => void;
   onWindowMaximized: (callback: (isMaximized: boolean) => void) => () => void;
+  onWindowFullscreen?: (callback: (isFullscreen: boolean) => void) => () => void;
   setHumanTyperConfig: (startHotkey: string, pauseHotkey: string, stopHotkey: string, config: HumanTyperConfig) => void;
   startHumanTyping: (text: string, config: HumanTyperConfig) => void;
   stopHumanTyping: () => void;

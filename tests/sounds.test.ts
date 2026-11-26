@@ -244,6 +244,18 @@ describe('sounds utility', () => {
     expect(audioRecords[0].play).toHaveBeenCalledTimes(1);
   });
 
+  it('plays bundled 1.6.0 MP3 audio assets for bell and digital in playSoundEffect', () => {
+    playSoundEffect('bell', 50, false);
+    playSoundEffect('digital', 80, false);
+
+    expect(ctxRecords).toHaveLength(0);
+    expect(audioRecords).toHaveLength(2);
+    expect(audioRecords[0].src).toContain('bell.mp3');
+    expect(audioRecords[0].volume).toBeCloseTo(0.5);
+    expect(audioRecords[1].src).toContain('digital.mp3');
+    expect(audioRecords[1].volume).toBeCloseTo(0.8);
+  });
+
   it('has no mixkit.co references anywhere in src/', () => {
     const srcFiles = walkTsFiles(path.join(process.cwd(), 'src'));
     expect(srcFiles.length).toBeGreaterThan(0);

@@ -23,10 +23,10 @@ describe('WhatsNewModal Component', () => {
     mockSettings.language = 'en';
   });
 
-  it('renders CURRENT_VERSION (1.9.0) and all 5 v1.9.0 feature titles and descriptions in en', () => {
+  it('renders CURRENT_VERSION (1.9.1) and all 5 v1.9.0 feature titles and descriptions in en', () => {
     render(<WhatsNewModal onClose={onClose} />);
 
-    expect(CURRENT_VERSION).toBe('1.9.0');
+    expect(CURRENT_VERSION).toBe('1.9.1');
     expect(screen.getByText(`TESSERA DESK v${CURRENT_VERSION}`)).toBeInTheDocument();
     expect(screen.getByText(t('en', 'whatsNewSubtitle'))).toBeInTheDocument();
 

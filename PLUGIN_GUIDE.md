@@ -39,10 +39,20 @@ TesseraDesk/
   "description": "Мой первый крутой плагин для TesseraDesk!",
   "author": "MyName",
   "main": "index.js",
-  "icon": "Box"
+  "icon": "Box",
+  "openInWindow": true,
+  "windowSize": {
+    "width": 1150,
+    "height": 780,
+    "minWidth": 820,
+    "minHeight": 560,
+    "alwaysOnTop": true
+  }
 }
 ```
 * **icon**: Имя иконки из библиотеки `lucide-react` (например, `Box`, `Calculator`, `PenTool`).
+* **openInWindow** *(опционально)*: если `true`, плагин при открытии из сайдбара, библиотеки или командной палитры открывается сразу в отдельном окне (как встроенный `SuperHumanizer`), а не во вкладке главного окна.
+* **windowSize** *(опционально)*: размеры отдельного окна (`width`, `height`, `minWidth`, `minHeight`, `alwaysOnTop`). По умолчанию `500×600` (`min 400×400`).
 
 ---
 
@@ -98,6 +108,9 @@ export default function MyAwesomePlugin({ context }) {
 - `context.writeTextToClipboard(text): Promise<boolean>` — скопировать текст
 - `context.readTextFromClipboard(): Promise<string>` — прочитать текст
 - `context.openExternal(url): Promise<boolean>` — открыть ссылку в браузере
+- `context.isFullscreen: boolean` — находится ли окно плагина в полноэкранном режиме (обновляется через `onContextUpdate`)
+- `context.reportBug(description): Promise<{ ok: boolean, error?: string }>` — отправить баг-репорт разработчикам. Максимум 2000 символов, не чаще раза в 15 секунд (иначе `ok: false`). В отчёт автоматически добавляются название и версия плагина.
+- `context.storage.get(key): Promise<string | null>`, `context.storage.set(key, value): Promise<boolean>`, `context.storage.remove(key): Promise<boolean>` — постоянное хранилище, **изолированное для каждого плагина** (другие плагины и приложение его не видят). Ключ: `[a-zA-Z0-9._-]{1,64}`, значение — строка до 16 КБ, не более 32 ключей на плагин (при нарушении `set` вернёт `false`).
 
 Список методов `context` будет расширяться. Если вашему плагину не хватает какого-то API — напишите разработчику (Yarik), добавим отдельным пунктом в мост, с явным подтверждением, что он безопасен для песочницы.
 

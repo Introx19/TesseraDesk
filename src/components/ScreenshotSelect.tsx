@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Square, Maximize, X } from 'lucide-react';
 import { useSettings } from '../contexts/SettingsContext';
 import { t, type Lang } from '../i18n/texts';
@@ -15,12 +15,29 @@ function isMultiScreenshotEnabled(): boolean {
   }
 }
 
+function clampToViewport(clientX: number, clientY: number) {
+  return {
+    x: Math.max(0, Math.min(clientX, window.innerWidth)),
+    y: Math.max(0, Math.min(clientY, window.innerHeight)),
+  };
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Failed to load screenshot image'));
+    img.src = src;
+  });
+}
+
 const ScreenshotSelect: React.FC = () => {
   const { language } = useSettings();
   const [dataUrl, setDataUrl] = useState<string | null>(null);
   const [isDrawing, setIsDrawing] = useState(false);
   const [startPos, setStartPos] = useState({ x: 0, y: 0 });
   const [currentPos, setCurrentPos] = useState({ x: 0, y: 0 });
+  const startPosRef = useRef({ x: 0, y: 0 });
   const [windowSize, setWindowSize] = useState({ width: window.innerWidth, height: window.innerHeight });
   const [mode, setMode] = useState<'rectangle' | 'fullscreen'>('rectangle');
 
@@ -29,6 +46,11 @@ const ScreenshotSelect: React.FC = () => {
     window.addEventListener('resize', handleResize);
     
     const unsubScreenshot = window.electronAPI?.onScreenshotData?.((data) => {
+      setIsDrawing(false);
+      startPosRef.current = { x: 0, y: 0 };
+      setStartPos({ x: 0, y: 0 });
+      setCurrentPos({ x: 0, y: 0 });
+      setWindowSize({ width: window.innerWidth, height: window.innerHeight });
       setDataUrl(data);
     });
     window.electronAPI?.requestScreenshotData?.();
@@ -47,6 +69,12 @@ const ScreenshotSelect: React.FC = () => {
     };
   }, []);
 
+  const captureFullScreen = () => {
+    if (!dataUrl) return;
+    const multiMode = isMultiScreenshotEnabled();
+    window.electronAPI?.sendCroppedScreenshot(dataUrl, multiMode);
+  };
+
   const handleMouseDown = (e: React.MouseEvent) => {
     if (!dataUrl) return;
     if ((e.target as HTMLElement).closest('.screenshot-toolbar')) return;
@@ -56,49 +84,24 @@ const ScreenshotSelect: React.FC = () => {
       return;
     }
 
+    const pos = clampToViewport(e.clientX, e.clientY);
+    startPosRef.current = pos;
     setIsDrawing(true);
-    setStartPos({ x: e.clientX, y: e.clientY });
-    setCurrentPos({ x: e.clientX, y: e.clientY });
+    setStartPos(pos);
+    setCurrentPos(pos);
   };
 
-  const captureFullScreen = async () => {
+  const completeCrop = useCallback(async (clientX: number, clientY: number) => {
     if (!dataUrl) return;
-    const multiMode = isMultiScreenshotEnabled();
-
-    // Always re-draw the raw (possibly DPI-scaled) dataUrl onto a canvas
-    // that exactly matches the CSS viewport size so the editor gets a
-    // 1:1 pixel image with no padding / empty regions.
-    const img = new Image();
-    img.src = dataUrl;
-    await new Promise(resolve => { img.onload = resolve; });
-
-    const targetW = window.innerWidth;
-    const targetH = window.innerHeight;
-    const canvas = document.createElement('canvas');
-    canvas.width = targetW;
-    canvas.height = targetH;
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      ctx.drawImage(img, 0, 0, targetW, targetH);
-      window.electronAPI?.sendCroppedScreenshot(canvas.toDataURL('image/png'), multiMode);
-    } else {
-      window.electronAPI?.sendCroppedScreenshot(dataUrl, multiMode);
-    }
-  };
-
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (!isDrawing) return;
-    setCurrentPos({ x: e.clientX, y: e.clientY });
-  };
-
-  const handleMouseUp = async () => {
-    if (!isDrawing || !dataUrl) return;
     setIsDrawing(false);
-    
-    const cssX = Math.min(startPos.x, currentPos.x);
-    const cssY = Math.min(startPos.y, currentPos.y);
-    const cssWidth = Math.abs(currentPos.x - startPos.x);
-    const cssHeight = Math.abs(currentPos.y - startPos.y);
+
+    const endPos = clampToViewport(clientX, clientY);
+    const start = startPosRef.current;
+
+    const cssX = Math.min(start.x, endPos.x);
+    const cssY = Math.min(start.y, endPos.y);
+    const cssWidth = Math.abs(endPos.x - start.x);
+    const cssHeight = Math.abs(endPos.y - start.y);
 
     if (cssWidth < 5 || cssHeight < 5) {
       // Too small, probably a click, just cancel
@@ -106,30 +109,54 @@ const ScreenshotSelect: React.FC = () => {
       return;
     }
 
-    const img = new Image();
-    img.src = dataUrl;
-    await new Promise(resolve => img.onload = resolve);
+    try {
+      const img = await loadImage(dataUrl);
+      if (!img.naturalWidth || !img.naturalHeight || !window.innerWidth || !window.innerHeight) {
+        return;
+      }
 
-    const imageScaleX = img.naturalWidth / window.innerWidth;
-    const imageScaleY = img.naturalHeight / window.innerHeight;
+      const imageScaleX = img.naturalWidth / window.innerWidth;
+      const imageScaleY = img.naturalHeight / window.innerHeight;
 
-    const x = cssX * imageScaleX;
-    const y = cssY * imageScaleY;
-    const width = cssWidth * imageScaleX;
-    const height = cssHeight * imageScaleY;
+      const x = Math.max(0, Math.min(Math.round(cssX * imageScaleX), img.naturalWidth - 1));
+      const y = Math.max(0, Math.min(Math.round(cssY * imageScaleY), img.naturalHeight - 1));
+      const width = Math.max(1, Math.min(Math.round(cssWidth * imageScaleX), img.naturalWidth - x));
+      const height = Math.max(1, Math.min(Math.round(cssHeight * imageScaleY), img.naturalHeight - y));
 
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      ctx.drawImage(img, x, y, width, height, 0, 0, width, height);
-      const croppedDataUrl = canvas.toDataURL('image/png');
-      const multiMode = isMultiScreenshotEnabled();
-      
-      window.electronAPI?.sendCroppedScreenshot(croppedDataUrl, multiMode);
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(img, x, y, width, height, 0, 0, width, height);
+        const croppedDataUrl = canvas.toDataURL('image/png');
+        const multiMode = isMultiScreenshotEnabled();
+
+        window.electronAPI?.sendCroppedScreenshot(croppedDataUrl, multiMode);
+      }
+    } catch (err) {
+      console.error('Failed to crop screenshot:', err);
     }
-  };
+  }, [dataUrl]);
+
+  useEffect(() => {
+    if (!isDrawing) return;
+
+    const handleWindowMouseMove = (e: MouseEvent) => {
+      setCurrentPos(clampToViewport(e.clientX, e.clientY));
+    };
+
+    const handleWindowMouseUp = (e: MouseEvent) => {
+      void completeCrop(e.clientX, e.clientY);
+    };
+
+    window.addEventListener('mousemove', handleWindowMouseMove);
+    window.addEventListener('mouseup', handleWindowMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', handleWindowMouseMove);
+      window.removeEventListener('mouseup', handleWindowMouseUp);
+    };
+  }, [isDrawing, completeCrop]);
 
   if (!dataUrl) return null;
 
@@ -151,8 +178,6 @@ const ScreenshotSelect: React.FC = () => {
         userSelect: 'none'
       }}
       onMouseDown={handleMouseDown}
-      onMouseMove={handleMouseMove}
-      onMouseUp={handleMouseUp}
     >
       {/* Dim overlay using borders to leave a transparent hole */}
       <div style={{

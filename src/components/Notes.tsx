@@ -65,6 +65,25 @@ export default function Notes() {
   const [activeNoteId, setActiveNoteId] = useState<string>(() => notes[0]?.id || 'initial-note');
   const [searchQuery, setSearchQuery] = useState('');
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
+  const [isToolsCollapsed, setIsToolsCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('tesseradesk-notes-tools-collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleToolsCollapsed = useCallback(() => {
+    setIsToolsCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('tesseradesk-notes-tools-collapsed', String(next));
+      } catch {
+        /* ignore storage error */
+      }
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     if (!pendingImport) return;
@@ -221,6 +240,35 @@ export default function Notes() {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      const lowerKey = e.key.toLowerCase();
+      let command: string | null = null;
+      let value: string | undefined;
+
+      if (lowerKey === 'b' && !e.shiftKey) {
+        command = 'bold';
+      } else if (lowerKey === 'i' && !e.shiftKey) {
+        command = 'italic';
+      } else if ((lowerKey === 's' || lowerKey === 'x') && e.shiftKey) {
+        command = 'strikeThrough';
+      } else if (lowerKey === 'h' && e.shiftKey) {
+        command = 'formatBlock';
+        value = '<h2>';
+      }
+
+      if (command) {
+        e.preventDefault();
+        if (typeof document.execCommand === 'function') {
+          document.execCommand(command, false, value);
+        }
+        if (editorRef.current) setNoteHTML(editorRef.current.innerHTML);
+        if (command !== 'formatBlock' && typeof document.queryCommandState === 'function') {
+          setActiveFormats((prev) => ({ ...prev, [command]: document.queryCommandState(command) }));
+        }
+        return;
+      }
+    }
+
     if (e.key === 'Tab') {
       e.preventDefault();
       let inserted = false;
@@ -775,6 +823,8 @@ export default function Notes() {
         activeNote={activeNote}
         noteHTML={noteHTML}
         searchQuery={searchQuery}
+        isToolsCollapsed={isToolsCollapsed}
+        onToggleToolsCollapsed={toggleToolsCollapsed}
         onSearchChange={setSearchQuery}
         onNewNote={handleNewNote}
         onSelectNote={handleSelectNote}
@@ -782,7 +832,7 @@ export default function Notes() {
         onDeleteNote={() => void handleDeleteNote()}
       />
 
-      {!isXs && !isSm && (
+      {!isXs && !isSm && !isToolsCollapsed && (
         <NotesToolbar
           language={language as Lang}
           activeFormats={activeFormats}

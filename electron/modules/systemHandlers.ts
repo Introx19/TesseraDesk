@@ -7,7 +7,7 @@ import type { FileFilter, ShortcutsConfig } from '../../src/types/global';
 import { appState } from './state';
 import { openToolWin } from './windowManager';
 import { takeScreenshot } from './screenshotManager';
-import { allowMediaFilePath, isAllowedMediaPath } from './pathGuards';
+import { allowMediaFilePath, isAllowedMediaPath, isSafeExternalUrl } from './pathGuards';
 import { et } from '../i18n';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -243,8 +243,10 @@ export function initSystemHandlers() {
     }
   });
 
-  ipcMain.on('open-external', (_event, url: string) => {
-    shell.openExternal(url);
+  ipcMain.on('open-external', (_event, url: unknown) => {
+    if (isSafeExternalUrl(url)) {
+      shell.openExternal(url).catch((err) => console.error('openExternal error:', err));
+    }
   });
 }
 

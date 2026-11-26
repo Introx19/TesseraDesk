@@ -18,6 +18,7 @@ const electronAPI: ElectronAPI = {
   ensureMinimumSize: (w: number, h: number) => ipcRenderer.send('ensure-minimum-size', w, h),
   windowMaximize: () => ipcRenderer.send('window-maximize'),
   windowToggleMaximize: () => ipcRenderer.send('window-toggle-maximize'),
+  windowToggleFullscreen: () => ipcRenderer.send('window-toggle-fullscreen'),
   windowHide: () => ipcRenderer.send('window-hide'),
   windowShow: () => ipcRenderer.send('window-show'),
   expandForPicker: () => ipcRenderer.sendSync('expand-for-picker'),
@@ -103,6 +104,11 @@ const electronAPI: ElectronAPI = {
     const listener = (_event: IpcRendererEvent, isMaximized: boolean) => callback(isMaximized);
     ipcRenderer.on('window-maximized', listener);
     return () => ipcRenderer.removeListener('window-maximized', listener);
+  },
+  onWindowFullscreen: (callback: (isFullscreen: boolean) => void) => {
+    const listener = (_event: IpcRendererEvent, isFullscreen: boolean) => callback(isFullscreen);
+    ipcRenderer.on('window-fullscreen', listener);
+    return () => ipcRenderer.removeListener('window-fullscreen', listener);
   },
   setHumanTyperConfig: (startHotkey: string, pauseHotkey: string, stopHotkey: string, config: HumanTyperConfig) => {
     ipcRenderer.send('set-human-typer-config', startHotkey, pauseHotkey, stopHotkey, config);

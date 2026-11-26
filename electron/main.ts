@@ -14,6 +14,7 @@ import {
   resolvePluginRequestPath,
   resolveMediaRequestPath,
   getPluginMime,
+  getPluginResponseHeaders,
   isInside,
   loadAllowedMediaPaths,
   isAllowedMediaFileRequest,
@@ -93,7 +94,7 @@ if (!gotTheLock) {
 
         const content = await fs.promises.readFile(realFile);
         return new Response(content, {
-          headers: { 'Content-Type': mime, 'X-Content-Type-Options': 'nosniff' }
+          headers: getPluginResponseHeaders(mime),
         });
       } catch (e: unknown) {
         const message = e instanceof Error ? e.message : String(e);

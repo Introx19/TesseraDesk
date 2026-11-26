@@ -812,4 +812,53 @@ describe('Notes Component', () => {
     });
     expect(revokeObjectURLMock).toHaveBeenCalledWith('blob:mock-md-url');
   });
+
+  it('collapses tools into a compact tab strip with + button and keeps editor shortcuts working', () => {
+    const execCommandMock = vi.fn().mockReturnValue(true);
+    Object.defineProperty(document, 'execCommand', {
+      value: execCommandMock,
+      writable: true,
+      configurable: true,
+    });
+
+    localStorage.setItem(
+      NOTES_LIST_KEY,
+      JSON.stringify([
+        { id: 'n1', title: 'Alpha', html: '<p>First</p>', updatedAt: 1 },
+        { id: 'n2', title: 'Beta', html: '<p>Second</p>', updatedAt: 2 },
+      ])
+    );
+
+    const { container } = render(<Notes />);
+    const editor = getEditor(container);
+
+    // Collapse tools
+    fireEvent.click(screen.getByRole('button', { name: translations.en.notesCollapseTools }));
+    expect(localStorage.getItem('tesseradesk-notes-tools-collapsed')).toBe('true');
+
+    // Search, title input, and formatting toolbar are hidden
+    expect(screen.queryByPlaceholderText(translations.en.notesSearchPlaceholder)).toBeNull();
+    expect(screen.queryByPlaceholderText(translations.en.notesUntitled)).toBeNull();
+    expect(screen.queryByTitle(translations.en.notesExportMd)).toBeNull();
+
+    // Note tabs and small '+' new note button remain visible
+    expect(screen.getByRole('button', { name: 'Alpha' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Beta' })).toBeInTheDocument();
+    const newNotePlusBtn = screen.getByRole('button', { name: translations.en.notesNewNote });
+    expect(newNotePlusBtn).toBeInTheDocument();
+
+    // Creating a new note via '+' still works
+    fireEvent.click(newNotePlusBtn);
+    expect(JSON.parse(localStorage.getItem(NOTES_LIST_KEY)!)).toHaveLength(3);
+
+    // Editor keyboard shortcut (Ctrl+B) still works while toolbar is collapsed
+    fireEvent.keyDown(editor, { key: 'b', ctrlKey: true });
+    expect(execCommandMock).toHaveBeenCalledWith('bold', false, undefined);
+
+    // Expand tools back
+    fireEvent.click(screen.getByRole('button', { name: translations.en.notesExpandTools }));
+    expect(localStorage.getItem('tesseradesk-notes-tools-collapsed')).toBe('false');
+    expect(screen.getByPlaceholderText(translations.en.notesUntitled)).toBeInTheDocument();
+    expect(screen.getByTitle(translations.en.notesExportMd)).toBeInTheDocument();
+  });
 });

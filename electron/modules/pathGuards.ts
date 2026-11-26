@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { et } from '../i18n';
+export { isSafeExternalUrl } from '../../src/utils/externalUrl';
 
 export type Platform = 'win32' | 'posix';
 
@@ -53,6 +54,23 @@ export const PLUGIN_MIME: Record<string, string> = {
 export function getPluginMime(filePath: string, platform: Platform = currentPlatform()): string | null {
   const ext = pathFor(platform).extname(filePath).toLowerCase();
   return Object.prototype.hasOwnProperty.call(PLUGIN_MIME, ext) ? PLUGIN_MIME[ext] : null;
+}
+
+/**
+ * Формирует HTTP-заголовки ответа для plugin://.
+ * Access-Control-Allow-Origin: * выдаётся только для image/*, чтобы WebGL-текстуры
+ * загружались без tainting внутри <iframe sandbox="allow-scripts">, а .js/.json/.css/.woff
+ * оставались недоступны для кросс-доменного чтения.
+ */
+export function getPluginResponseHeaders(mime: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': mime,
+    'X-Content-Type-Options': 'nosniff',
+  };
+  if (mime.startsWith('image/')) {
+    headers['Access-Control-Allow-Origin'] = '*';
+  }
+  return headers;
 }
 
 /**

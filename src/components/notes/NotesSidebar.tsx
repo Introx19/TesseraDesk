@@ -1,4 +1,4 @@
-import { Plus, Search, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Plus, Search, Trash2 } from 'lucide-react';
 import { t, type Lang } from '../../i18n/texts';
 import type { NoteItem } from './notesUtils';
 
@@ -10,6 +10,8 @@ interface NotesSidebarProps {
   activeNote: NoteItem | undefined;
   noteHTML: string;
   searchQuery: string;
+  isToolsCollapsed: boolean;
+  onToggleToolsCollapsed: () => void;
   onSearchChange: (value: string) => void;
   onNewNote: () => void;
   onSelectNote: (targetId: string) => void;
@@ -25,6 +27,8 @@ export default function NotesSidebar({
   activeNote,
   noteHTML,
   searchQuery,
+  isToolsCollapsed,
+  onToggleToolsCollapsed,
   onSearchChange,
   onNewNote,
   onSelectNote,
@@ -32,6 +36,108 @@ export default function NotesSidebar({
   onDeleteNote,
 }: NotesSidebarProps) {
   const isDeleteDisabled = notes.length <= 1 && !activeNote?.title.trim() && !noteHTML.trim();
+
+  const renderNoteTabs = () => (
+    <div
+      style={{
+        display: 'flex',
+        gap: '6px',
+        overflowX: 'auto',
+        paddingTop: '2px',
+        paddingBottom: '2px',
+        flex: 1,
+        minWidth: 0,
+      }}
+      className="custom-scrollbar"
+    >
+      {filteredNotes.map((note) => {
+        const isCurrent = note.id === activeNoteId;
+        const displayTitle = note.title.trim() || t(language, 'notesUntitled');
+        return (
+          <button
+            key={note.id}
+            type="button"
+            className="action-btn"
+            onClick={() => onSelectNote(note.id)}
+            style={{
+              padding: '2px 10px',
+              fontSize: '0.8em',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+              borderRadius: '12px',
+              border: isCurrent
+                ? '1px solid var(--accent)'
+                : '1px solid var(--glass-border)',
+              background: isCurrent ? 'var(--accent)' : 'transparent',
+              color: isCurrent ? 'var(--on-accent)' : 'var(--text-muted)',
+              cursor: 'pointer',
+            }}
+          >
+            {displayTitle}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  if (isToolsCollapsed) {
+    return (
+      <div
+        className="notes-switcher-bar"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '6px',
+          marginBottom: '8px',
+          padding: '4px 6px',
+          background: 'rgba(0,0,0,0.12)',
+          borderRadius: '8px',
+          border: '1px solid var(--glass-border)',
+        }}
+      >
+        <button
+          type="button"
+          className="action-btn"
+          onClick={onNewNote}
+          title={t(language, 'notesNewNote')}
+          aria-label={t(language, 'notesNewNote')}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '3px 6px',
+            border: '1px solid var(--glass-border)',
+            background: 'transparent',
+            flexShrink: 0,
+          }}
+        >
+          <Plus size={14} />
+        </button>
+
+        {renderNoteTabs()}
+
+        <button
+          type="button"
+          className="action-btn"
+          onClick={onToggleToolsCollapsed}
+          title={t(language, 'notesExpandTools')}
+          aria-label={t(language, 'notesExpandTools')}
+          aria-expanded={false}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '3px 6px',
+            border: '1px solid var(--glass-border)',
+            background: 'transparent',
+            flexShrink: 0,
+          }}
+        >
+          <ChevronDown size={14} />
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -159,49 +265,31 @@ export default function NotesSidebar({
           >
             <Trash2 size={15} />
           </button>
+
+          {/* Collapse Tools Button */}
+          <button
+            type="button"
+            className="action-btn"
+            onClick={onToggleToolsCollapsed}
+            title={t(language, 'notesCollapseTools')}
+            aria-label={t(language, 'notesCollapseTools')}
+            aria-expanded={true}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '4px 8px',
+              border: '1px solid var(--glass-border)',
+              background: 'transparent',
+            }}
+          >
+            <ChevronUp size={15} />
+          </button>
         </div>
       </div>
 
       {/* Notes Tabs / Pills row */}
-      {notes.length > 1 && (
-        <div
-          style={{
-            display: 'flex',
-            gap: '6px',
-            overflowX: 'auto',
-            paddingTop: '2px',
-            paddingBottom: '2px',
-          }}
-          className="custom-scrollbar"
-        >
-          {filteredNotes.map((note) => {
-            const isCurrent = note.id === activeNoteId;
-            const displayTitle = note.title.trim() || t(language, 'notesUntitled');
-            return (
-              <button
-                key={note.id}
-                type="button"
-                className="action-btn"
-                onClick={() => onSelectNote(note.id)}
-                style={{
-                  padding: '2px 10px',
-                  fontSize: '0.8em',
-                  whiteSpace: 'nowrap',
-                  borderRadius: '12px',
-                  border: isCurrent
-                    ? '1px solid var(--accent)'
-                    : '1px solid var(--glass-border)',
-                  background: isCurrent ? 'var(--accent)' : 'transparent',
-                  color: isCurrent ? '#000' : 'var(--text-muted)',
-                  cursor: 'pointer',
-                }}
-              >
-                {displayTitle}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {notes.length > 1 && renderNoteTabs()}
     </div>
   );
 }

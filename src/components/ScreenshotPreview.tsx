@@ -225,15 +225,34 @@ export default function ScreenshotPreview() {
 
   const getMergedDataUrl = useCallback(() => {
     if (!dataUrl || !canvasRef.current) return dataUrl;
+    const canvas = canvasRef.current;
+    const img = imgRef.current;
+    const imgWidth = img?.naturalWidth ?? 0;
+    const imgHeight = img?.naturalHeight ?? 0;
+    const hasLoadedImg = Boolean(img && imgWidth > 0 && imgHeight > 0);
+    const canvasMatchesImg =
+      canvas.width > 1 &&
+      canvas.height > 1 &&
+      (!hasLoadedImg || (canvas.width === imgWidth && canvas.height === imgHeight));
+
+    const targetWidth = hasLoadedImg && !canvasMatchesImg ? imgWidth : canvas.width;
+    const targetHeight = hasLoadedImg && !canvasMatchesImg ? imgHeight : canvas.height;
+
+    if (targetWidth <= 1 || targetHeight <= 1) {
+      return dataUrl;
+    }
+
     const mergedCanvas = document.createElement('canvas');
-    mergedCanvas.width = canvasRef.current.width;
-    mergedCanvas.height = canvasRef.current.height;
+    mergedCanvas.width = targetWidth;
+    mergedCanvas.height = targetHeight;
     const ctx = mergedCanvas.getContext('2d');
     if (ctx) {
-      if (imgRef.current) {
-        ctx.drawImage(imgRef.current, 0, 0, mergedCanvas.width, mergedCanvas.height);
+      if (img) {
+        ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
       }
-      ctx.drawImage(canvasRef.current, 0, 0);
+      if (canvasMatchesImg) {
+        ctx.drawImage(canvas, 0, 0);
+      }
       return mergedCanvas.toDataURL('image/png');
     }
     return dataUrl;
@@ -354,16 +373,25 @@ export default function ScreenshotPreview() {
     };
   }, [isDrawing, isPanning, processInteraction, stopInteraction]);
 
+  const getCropBounds = (
+    start: { x: number; y: number },
+    end: { x: number; y: number },
+    canvas: HTMLCanvasElement
+  ) => {
+    const x = Math.max(0, Math.min(Math.round(Math.min(start.x, end.x)), Math.max(0, canvas.width - 1)));
+    const y = Math.max(0, Math.min(Math.round(Math.min(start.y, end.y)), Math.max(0, canvas.height - 1)));
+    const w = Math.max(1, Math.min(Math.round(Math.abs(end.x - start.x)), Math.max(1, canvas.width - x)));
+    const h = Math.max(1, Math.min(Math.round(Math.abs(end.y - start.y)), Math.max(1, canvas.height - y)));
+    return { x, y, w, h };
+  };
+
   const applyCrop = () => {
     if (!cropStart || !cropEnd || !canvasRef.current || !dataUrl) {
       setMode('draw');
       return;
     }
 
-    const x = Math.min(cropStart.x, cropEnd.x);
-    const y = Math.min(cropStart.y, cropEnd.y);
-    const w = Math.abs(cropEnd.x - cropStart.x);
-    const h = Math.abs(cropEnd.y - cropStart.y);
+    const { x, y, w, h } = getCropBounds(cropStart, cropEnd, canvasRef.current);
 
     if (w < 10 || h < 10) {
       setCropStart(null);
@@ -425,10 +453,7 @@ export default function ScreenshotPreview() {
     try {
       // If we have an OCR crop area, crop the image before OCR
       if (mode === 'ocr' && cropStart && cropEnd && canvasRef.current) {
-        const x = Math.min(cropStart.x, cropEnd.x);
-        const y = Math.min(cropStart.y, cropEnd.y);
-        const w = Math.abs(cropEnd.x - cropStart.x);
-        const h = Math.abs(cropEnd.y - cropStart.y);
+        const { x, y, w, h } = getCropBounds(cropStart, cropEnd, canvasRef.current);
         if (w >= 10 && h >= 10) {
           const cropCanvas = document.createElement('canvas');
           cropCanvas.width = w;
@@ -537,13 +562,13 @@ export default function ScreenshotPreview() {
       </div>
       <div
         ref={viewportRef}
-        style={{ flex: 1, padding: showToolbar ? '30px 20px 76px 20px' : '30px 20px 20px 20px', display: 'flex', justifyContent: 'center', alignItems: 'center', overflow: 'hidden', transition: 'padding 0.3s' }}
+        style={{ flex: 1, padding: showToolbar ? '30px 20px 76px 20px' : '30px 20px 20px 20px', display: 'flex', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}
         onContextMenu={handleContextMenu}
         title={t(language as Lang, 'screenshotPreviewHint')}
       >
         {dataUrl ? (
-          <div style={{ position: 'relative', display: 'flex', justifyContent: 'center', alignItems: 'center', maxWidth: '100%', maxHeight: '100%', boxShadow: '0 5px 15px rgba(0,0,0,0.5)', borderRadius: '8px', overflow: 'hidden', transform: `translate(${pan.x}px, ${pan.y}px) scale(${scale})`, transformOrigin: 'center', transition: isPanning ? 'none' : 'transform 0.1s' }}>
-            <img ref={imgRef} src={dataUrl} style={{ display: 'block', maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} alt={t(language as Lang, 'screenshot')} draggable={false} />
+          <div style={{ position: 'relative', display: 'flex', justifyContent: 'center', alignItems: 'center', aspectRatio: canvasSize.width > 1 && canvasSize.height > 1 ? `${canvasSize.width} / ${canvasSize.height}` : undefined, maxWidth: '100%', maxHeight: '100%', boxShadow: '0 5px 15px rgba(0,0,0,0.5)', borderRadius: '8px', overflow: 'hidden', transform: `translate(${pan.x}px, ${pan.y}px) scale(${scale})`, transformOrigin: 'center', transition: isPanning || isDrawing ? 'none' : 'transform 0.1s' }}>
+            <img ref={imgRef} src={dataUrl} style={{ display: 'block', width: '100%', height: '100%' }} alt={t(language as Lang, 'screenshot')} draggable={false} />
             <canvas
               ref={canvasRef}
               style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', cursor: mode === 'none' ? (scale > 1 ? 'grab' : 'default') : 'crosshair', touchAction: 'none' }}

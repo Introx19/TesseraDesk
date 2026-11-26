@@ -379,4 +379,102 @@ describe('ScreenshotPreview Component', () => {
       vi.stubGlobal('Image', OriginalImage);
     }
   });
+
+  it('applyCrop produces exact rounded integer crop dimensions and updates dataUrl cleanly', () => {
+    const mockCtx = {
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      stroke: vi.fn(),
+      lineCap: 'round',
+      lineJoin: 'round',
+      globalCompositeOperation: 'source-over',
+      strokeStyle: '#ff3333',
+      lineWidth: 4,
+    };
+    mockGetContext.mockReturnValue(mockCtx);
+
+    const createdCanvases: HTMLCanvasElement[] = [];
+    const origCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation((tagName: string, options?: ElementCreationOptions) => {
+      const el = origCreateElement(tagName, options);
+      if (tagName.toLowerCase() === 'canvas') {
+        createdCanvases.push(el as HTMLCanvasElement);
+      }
+      return el;
+    });
+
+    const createdImages: Array<{ src: string; onload: (() => void) | null; width: number; height: number }> = [];
+    const OriginalImage = globalThis.Image;
+    class MockImage {
+      src = '';
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      width = 200;
+      height = 100;
+      constructor() {
+        createdImages.push(this);
+      }
+    }
+    vi.stubGlobal('Image', MockImage);
+
+    try {
+      renderWithScreenshot();
+
+      // Trigger initial screenshot image load so canvas becomes 200x100
+      act(() => {
+        createdImages[0]?.onload?.();
+      });
+
+      const canvas = document.querySelector('canvas')!;
+      vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top: 0,
+        width: 133,
+        height: 67,
+        right: 133,
+        bottom: 67,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+
+      // Enter crop mode and drag a region that yields fractional canvas coordinates
+      fireEvent.click(screen.getByLabelText('translated_spCrop'));
+      fireEvent.mouseDown(canvas, { button: 0, clientX: 10, clientY: 10 });
+      fireEvent.mouseMove(window, { clientX: 70, clientY: 40 });
+      fireEvent.mouseUp(window);
+
+      const croppedDataUrl = 'data:image/png;base64,croppedResult';
+      mockToDataURL.mockReturnValueOnce('data:image/png;base64,mergedInput');
+      mockToDataURL.mockReturnValueOnce(croppedDataUrl);
+      mockCtx.drawImage.mockClear();
+
+      fireEvent.click(screen.getByLabelText('translated_spApplyCrop'));
+
+      const cropLoadImg = createdImages[createdImages.length - 1];
+      expect(cropLoadImg.src).toBe('data:image/png;base64,mergedInput');
+
+      act(() => {
+        cropLoadImg.onload?.();
+      });
+
+      // Expected rounded bounds:
+      // x = round(10 * 200 / 133) = 15, y = round(10 * 100 / 67) = 15
+      // w = round(60 * 200 / 133) = 90, h = round(30 * 100 / 67) = 45
+      const cropCanvas = createdCanvases[createdCanvases.length - 1];
+      expect(cropCanvas.width).toBe(90);
+      expect(cropCanvas.height).toBe(45);
+      expect(Number.isInteger(cropCanvas.width)).toBe(true);
+      expect(Number.isInteger(cropCanvas.height)).toBe(true);
+      expect(mockCtx.drawImage).toHaveBeenCalledWith(cropLoadImg, 15, 15, 90, 45, 0, 0, 90, 45);
+
+      expect(screen.getByAltText('translated_screenshot')).toHaveAttribute('src', croppedDataUrl);
+      expect(screen.getByLabelText('translated_spEraser')).toBeInTheDocument();
+    } finally {
+      vi.stubGlobal('Image', OriginalImage);
+    }
+  });
 });

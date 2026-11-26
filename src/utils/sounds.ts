@@ -1,4 +1,12 @@
+import bellSoundUrl from '../assets/sounds/bell.mp3';
+import digitalSoundUrl from '../assets/sounds/digital.mp3';
+
 export type BuiltInSound = 'bell' | 'digital' | 'shutter';
+
+const BUILTIN_AUDIO_URLS: Partial<Record<BuiltInSound, string>> = {
+  bell: bellSoundUrl,
+  digital: digitalSoundUrl,
+};
 
 function scheduleContextClose(ctx: AudioContext, delayMs: number): void {
   setTimeout(() => {
@@ -120,7 +128,26 @@ export function playSoundEffect(
 ): void {
   if (dndMode || !sound || !Number.isFinite(volume) || volume <= 0) return;
 
-  if (sound === 'bell' || sound === 'digital' || sound === 'shutter') {
+  if (sound === 'bell' || sound === 'digital') {
+    const assetUrl = BUILTIN_AUDIO_URLS[sound];
+    if (assetUrl && typeof Audio !== 'undefined') {
+      try {
+        const audio = new Audio(assetUrl);
+        audio.volume = Math.max(0, Math.min(1, volume / 100));
+        Promise.resolve(audio.play()).catch(() => {
+          playBuiltInSound(sound, volume);
+        });
+        return;
+      } catch {
+        playBuiltInSound(sound, volume);
+        return;
+      }
+    }
+    playBuiltInSound(sound, volume);
+    return;
+  }
+
+  if (sound === 'shutter') {
     playBuiltInSound(sound, volume);
     return;
   }

@@ -2,9 +2,25 @@ import { BrowserWindow, ipcMain, screen } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getToolConfig } from '../../src/config/toolsRegistry';
+import { getPluginWindowConfig, type PluginWindowConfig } from './pluginManager';
 import { appState } from './state';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+function attachWindowStateListeners(win: BrowserWindow) {
+  const sendWindowState = () => {
+    if (win.isDestroyed()) return;
+    win.webContents.send('window-maximized', win.isMaximized() || win.isFullScreen());
+    win.webContents.send('window-fullscreen', win.isFullScreen());
+  };
+  win.on('maximize', sendWindowState);
+  win.on('unmaximize', sendWindowState);
+  win.on('enter-full-screen', sendWindowState);
+  win.on('leave-full-screen', sendWindowState);
+  if (typeof win.webContents?.on === 'function') {
+    win.webContents.on('did-finish-load', sendWindowState);
+  }
+}
 
 export function createMainWindow() {
   const mainWindow = new BrowserWindow({
@@ -32,8 +48,7 @@ export function createMainWindow() {
     mainWindow.loadFile(path.join(process.env.DIST as string, 'index.html'));
   }
   
-  mainWindow.on('maximize', () => mainWindow?.webContents.send('window-maximized', true));
-  mainWindow.on('unmaximize', () => mainWindow?.webContents.send('window-maximized', false));
+  attachWindowStateListeners(mainWindow);
 
   mainWindow.on('close', (event) => {
     if (!appState.isQuitting) {
@@ -61,13 +76,26 @@ export function openToolWin(tool: string) {
   let wHeight = config ? config.defaultSize.height : 450;
   let minW = config ? config.minSize.width : 300;
   let minH = config ? config.minSize.height : 400;
+  let alwaysOnTop = true;
+  let pluginWin: PluginWindowConfig | null = null;
 
   if (!config && tool.startsWith('plugin-')) {
-    wWidth = 500;
-    wHeight = 600;
-    minW = 400;
-    minH = 400;
+    const rawId = tool.slice('plugin-'.length);
+    let pluginId = rawId;
+    try {
+      pluginId = decodeURIComponent(rawId);
+    } catch {
+      pluginId = rawId;
+    }
+    pluginWin = getPluginWindowConfig(pluginId);
+    wWidth = pluginWin?.width ?? 500;
+    wHeight = pluginWin?.height ?? 600;
+    minW = pluginWin?.minWidth ?? 400;
+    minH = pluginWin?.minHeight ?? 400;
+    alwaysOnTop = pluginWin?.alwaysOnTop ?? true;
   }
+
+  const transparent = pluginWin?.transparent ?? (tool !== 'image-editor');
 
   const workArea = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   minW = Math.min(minW, workArea.width);
@@ -81,13 +109,16 @@ export function openToolWin(tool: string) {
     minWidth: minW,
     minHeight: minH,
     frame: false,
-    transparent: tool !== 'image-editor',
-    alwaysOnTop: true,
+    transparent,
+    ...(!transparent ? { backgroundColor: '#0a0a0f' } : {}),
+    alwaysOnTop,
     webPreferences: {
       preload: path.join(__dirname, 'preload.mjs'),
       contextIsolation: true,
     }
   });
+
+  attachWindowStateListeners(w);
 
   if (tool === 'image-editor') {
     w.maximize();
@@ -107,9 +138,10 @@ export function openToolWin(tool: string) {
 }
 
 export function initWindowManager() {
-  ipcMain.on('set-always-on-top', (_event, flag: boolean) => {
-    if (appState.mainWindow) {
-      appState.mainWindow.setAlwaysOnTop(flag, flag ? 'screen-saver' : 'normal');
+  ipcMain.on('set-always-on-top', (event, flag: boolean) => {
+    const win = BrowserWindow.fromWebContents(event.sender) ?? appState.mainWindow;
+    if (win && !win.isDestroyed()) {
+      win.setAlwaysOnTop(flag, flag ? 'screen-saver' : 'normal');
     }
   });
 
@@ -136,11 +168,20 @@ export function initWindowManager() {
   ipcMain.on('window-toggle-maximize', (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (win && !win.isDestroyed()) {
-      if (win.isMaximized()) {
+      if (win.isFullScreen()) {
+        win.setFullScreen(false);
+      } else if (win.isMaximized()) {
         win.unmaximize();
       } else {
         win.maximize();
       }
+    }
+  });
+
+  ipcMain.on('window-toggle-fullscreen', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win && !win.isDestroyed()) {
+      win.setFullScreen(!win.isFullScreen());
     }
   });
 
