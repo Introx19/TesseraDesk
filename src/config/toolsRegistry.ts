@@ -25,15 +25,15 @@ export const TOOLS_REGISTRY: ToolRegistryItem[] = [
   { id: 'devTools', nameKey: 'dlc_devTools_name', defaultName: 'Dev Tools', defaultSize: { width: 900, height: 650 }, minSize: { width: 560, height: 480 } },
   { id: 'autoclicker', nameKey: 'autoclicker', defaultName: 'Auto Clicker', defaultSize: { width: 600, height: 680 }, minSize: { width: 540, height: 500 } },
   { id: 'numismatics', nameKey: 'numismatics_title', defaultName: 'Numismatics', defaultSize: { width: 540, height: 700 }, minSize: { width: 420, height: 560 } },
-  { id: 'humanTyper', nameKey: 'humanTyper', defaultName: 'Human Typer', defaultSize: { width: 520, height: 540 }, minSize: { width: 480, height: 460 } },
-  { id: 'superHumanizer', nameKey: 'superHumanizer', defaultName: 'Super Humanizer', defaultSize: { width: 1150, height: 780 }, minSize: { width: 820, height: 560 } },
+  { id: 'humanTyper', nameKey: 'htTitle', defaultName: 'Human Typer', defaultSize: { width: 520, height: 540 }, minSize: { width: 480, height: 460 } },
+  { id: 'superHumanizer', nameKey: 'shTitle', defaultName: 'Super Humanizer', defaultSize: { width: 1150, height: 780 }, minSize: { width: 820, height: 560 } },
   { id: 'creatorStudio', nameKey: 'creatorStudio', defaultName: 'Creator Studio', defaultSize: { width: 640, height: 620 }, minSize: { width: 460, height: 480 } },
 
   { id: 'screenshot', nameKey: 'screenshot', defaultName: 'Screenshot', defaultSize: { width: 0, height: 0 }, minSize: { width: 0, height: 0 }, isUtility: true },
   { id: 'paint', nameKey: 'paint', defaultName: 'Image Editor', defaultSize: { width: 1200, height: 800 }, minSize: { width: 860, height: 600 }, isUtility: true },
   { id: 'image-editor', nameKey: 'image-editor', defaultName: 'Image Editor', defaultSize: { width: 1200, height: 800 }, minSize: { width: 860, height: 600 }, isUtility: true },
 
-  { id: 'library', nameKey: 'library', defaultName: 'Library', defaultSize: { width: 600, height: 500 }, minSize: { width: 600, height: 500 }, isUtility: true },
+  { id: 'library', nameKey: 'libTitle', defaultName: 'Library', defaultSize: { width: 600, height: 500 }, minSize: { width: 600, height: 500 }, isUtility: true },
   { id: 'settings', nameKey: 'settings', defaultName: 'Settings', defaultSize: { width: 620, height: 620 }, minSize: { width: 590, height: 480 }, isUtility: true }
 ];
 

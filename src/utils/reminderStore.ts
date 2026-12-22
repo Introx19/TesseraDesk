@@ -92,6 +92,7 @@ export function computeNextOccurrence(
     iterations++;
   } while (d.getTime() <= cutoff && iterations < 10000);
 
+  if (d.getTime() <= cutoff) return null;
   return formatLocalDateTimeInput(d);
 }
 
@@ -116,8 +117,12 @@ export function loadReminders(): Reminder[] {
 
 /** Записывает список и оповещает все подписанные компоненты в этом окне. В других окнах сработает событие `storage`. */
 export function saveReminders(list: Reminder[]): void {
-  localStorage.setItem(REMINDERS_KEY, JSON.stringify(list));
-  window.dispatchEvent(new Event(REMINDERS_EVENT));
+  try {
+    localStorage.setItem(REMINDERS_KEY, JSON.stringify(list));
+    window.dispatchEvent(new Event(REMINDERS_EVENT));
+  } catch (err) {
+    console.error('Failed to save reminders:', err);
+  }
 }
 
 /** Читает свежий список, применяет изменение и сразу сохраняет (без устаревшего состояния из замыканий). */

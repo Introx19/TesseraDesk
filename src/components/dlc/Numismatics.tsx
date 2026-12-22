@@ -132,7 +132,7 @@ export default function Numismatics() {
 
   const [customPresets, setCustomPresets] = useState<CustomPreset[]>(parseSavedPresets);
 
-  const [activePresetId, setActivePresetId] = useState<string>(() => readInitialPresetId(parseSavedPresets()));
+  const [activePresetId, setActivePresetId] = useState<string>(() => readInitialPresetId(customPresets));
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState<string>('');
@@ -191,15 +191,17 @@ export default function Numismatics() {
     if (!/^\d*\.?\d*$/.test(cleanValue)) {
       return;
     }
-    setEditingInput({ key: id, raw: value });
     if (cleanValue === '.') {
+      setEditingInput({ key: id, raw: value });
       setCredits(0);
       return;
     }
     const num = Number(cleanValue);
-    if (!Number.isFinite(num)) return;
-    
-    setCredits(num * getMultiplier(id));
+    const total = num * getMultiplier(id);
+    if (!Number.isFinite(num) || !Number.isFinite(total) || total > 1e15) return;
+
+    setEditingInput({ key: id, raw: value });
+    setCredits(total);
   };
 
   const handleSaveRename = () => {
@@ -217,6 +219,9 @@ export default function Numismatics() {
   const formatValue = (creditsAmount: number, multiplier: number) => {
     if (creditsAmount === 0) return '';
     const val = creditsAmount / multiplier;
+    if (val > 0 && val < 0.0001) {
+      return val.toExponential(2);
+    }
     const str = Number.isInteger(val) ? val.toString() : val.toFixed(4).replace(/\.?0+$/, '');
     const parts = str.split('.');
     parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
@@ -225,7 +230,7 @@ export default function Numismatics() {
 
   const optimalBreakdown = (() => {
     if (credits <= 0) return [];
-    let remaining = Math.floor(credits);
+    let remaining = Math.floor(credits + 1e-9);
     const ordered = [...CURRENCIES]
       .map((curr) => {
         const mult =
@@ -238,7 +243,7 @@ export default function Numismatics() {
     const result: Array<{ id: string; name: string; color: string; count: number }> = [];
     for (const curr of ordered) {
       if (curr.mult <= 0) continue;
-      const count = Math.floor(remaining / curr.mult);
+      const count = Math.floor((remaining + 1e-9) / curr.mult);
       if (count > 0) {
         result.push({
           id: curr.id,
@@ -343,7 +348,7 @@ export default function Numismatics() {
                   }}>
                     <div
                       onClick={() => { setActivePresetId('classic'); setIsDropdownOpen(false); setRenamingId(null); setEditingInput(null); setEditingMult(null); }}
-                      style={{ padding: '6px 10px', cursor: 'pointer', borderRadius: '4px', background: activePresetId === 'classic' ? 'var(--accent)' : 'transparent', color: activePresetId === 'classic' ? '#000' : 'var(--text-main)', textAlign: 'left' }}
+                      style={{ padding: '6px 10px', cursor: 'pointer', borderRadius: '4px', background: activePresetId === 'classic' ? 'var(--accent)' : 'transparent', color: activePresetId === 'classic' ? 'var(--on-accent)' : 'var(--text-main)', textAlign: 'left' }}
                     >
                       {t(lang, 'numClassic')}
                     </div>
@@ -351,7 +356,7 @@ export default function Numismatics() {
                       <div
                         key={p.id}
                         onClick={() => { setActivePresetId(p.id); setIsDropdownOpen(false); setRenamingId(null); setEditingInput(null); setEditingMult(null); }}
-                        style={{ padding: '6px 10px', cursor: 'pointer', borderRadius: '4px', background: activePresetId === p.id ? 'var(--accent)' : 'transparent', color: activePresetId === p.id ? '#000' : 'var(--text-main)', textAlign: 'left' }}
+                        style={{ padding: '6px 10px', cursor: 'pointer', borderRadius: '4px', background: activePresetId === p.id ? 'var(--accent)' : 'transparent', color: activePresetId === p.id ? 'var(--on-accent)' : 'var(--text-main)', textAlign: 'left' }}
                       >
                         {p.name}
                       </div>
@@ -611,7 +616,7 @@ export default function Numismatics() {
                   }}
                 >
                   <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: item.color }} />
-                  <span>{item.count.toLocaleString('en-US')} {item.name}</span>
+                  <span>{item.count.toLocaleString(language === 'ru' ? 'ru-RU' : 'en-US')} {item.name}</span>
                 </span>
               ))}
             </div>

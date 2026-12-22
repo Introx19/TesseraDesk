@@ -82,7 +82,10 @@ ${cssUrl ? `<link rel="stylesheet" href="${cssUrl}" />` : ''}
       context.theme = data.context.theme;
       context.language = data.context.language;
       context.isFullscreen = Boolean(data.context.isFullscreen);
-      try { mod && typeof mod.onContextUpdate === 'function' && mod.onContextUpdate(context); } catch (err) { console.error('Plugin onContextUpdate error:', err); }
+      try {
+        if (mod && typeof mod.onContextUpdate === 'function') mod.onContextUpdate(context);
+        else if (typeof window.onContextUpdate === 'function') window.onContextUpdate(context);
+      } catch (err) { console.error('Plugin onContextUpdate error:', err); }
     }
   });
 
@@ -133,7 +136,12 @@ ${cssUrl ? `<link rel="stylesheet" href="${cssUrl}" />` : ''}
         throw new Error('Plugin does not export a mount(container, context) function.');
       }
       const container = document.getElementById('plugin-root');
-      mod.mount(container, context);
+      const unmountFn = mod.mount(container, context);
+      if (typeof unmountFn === 'function') {
+        window.addEventListener('pagehide', () => {
+          try { unmountFn(); } catch (err) { console.error('Plugin unmount error:', err); }
+        }, { once: true });
+      }
       parent.postMessage({ __tesseraMounted: true }, '*');
     } catch (err) {
       parent.postMessage({ __tesseraError: true, message: (err && err.message) || String(err) }, '*');
@@ -170,6 +178,14 @@ export default function PluginShell({ plugin }: PluginShellProps) {
   const isVerified = plugin?.isVerified === true;
   const wasAgreed = plugin ? getAgreedPlugins().has(plugin.id) : false;
   const [agreedToRisk, setAgreedToRisk] = useState(isVerified || wasAgreed);
+  const pluginKey = `${pluginId}:${isVerified}`;
+  const [prevPluginKey, setPrevPluginKey] = useState(pluginKey);
+
+  if (pluginKey !== prevPluginKey) {
+    setPrevPluginKey(pluginKey);
+    setStatus('loading');
+    setAgreedToRisk(isVerified || (pluginId ? getAgreedPlugins().has(pluginId) : false));
+  }
 
   const handleAgree = () => {
     if (!plugin) return;
@@ -286,10 +302,18 @@ export default function PluginShell({ plugin }: PluginShellProps) {
               break;
             }
             case 'clipboard-write':
+              if (typeof data.payload !== 'string') {
+                result = false;
+                break;
+              }
               await navigator.clipboard.writeText(data.payload);
               result = true;
               break;
             case 'clipboard-read':
+              if (!isVerified) {
+                result = '';
+                break;
+              }
               result = await navigator.clipboard.readText();
               break;
             case 'open-external':
@@ -315,7 +339,7 @@ export default function PluginShell({ plugin }: PluginShellProps) {
 
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [agreedToRisk, pluginId, plugin?.name, plugin?.version, storagePrefix]);
+  }, [agreedToRisk, isVerified, pluginId, plugin?.name, plugin?.version, storagePrefix]);
 
   // Push live theme/language updates into the running plugin.
   useEffect(() => {

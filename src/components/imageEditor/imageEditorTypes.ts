@@ -1,5 +1,13 @@
 import * as fabric from 'fabric';
 
+fabric.FabricObject.customProperties = ['layerId'];
+
+export interface HistoryEntry {
+  json: string;
+  w: number;
+  h: number;
+}
+
 export type DrawMode =
   | 'select' | 'draw' | 'marker' | 'spray' | 'chalk' | 'eraser'
   | 'rect' | 'roundrect' | 'circle' | 'triangle' | 'diamond' | 'pentagon' | 'star'
@@ -167,7 +175,7 @@ export function createShape(
         angle: (angle * 180) / Math.PI + 90,
       });
       const line2 = new fabric.Line([sx, sy, px, py], { stroke: c, strokeWidth: sw, selectable: false, evented: false });
-      return new fabric.Group([line2, head], { selectable: isSelect, evented: isSelect });
+      return new fabric.Group([line2, head], { opacity, selectable: isSelect, evented: isSelect });
     }
     default:
       return null;
@@ -212,20 +220,18 @@ export function exportCanvasDataUrl(
   fmt: ExportFormat = 'png'
 ): string {
   const prevVisible = cropOverlay?.visible;
-  if (cropOverlay) cropOverlay.visible = false;
-
   const currentZ = canvas.getZoom();
   const currentW = canvas.getWidth();
   const currentH = canvas.getHeight();
 
-  canvas.setZoom(1);
-  canvas.setDimensions({ width: naturalSize.w, height: naturalSize.h });
-
-  const data = canvas.toDataURL({ format: fmt, multiplier: 1, quality: 0.92 });
-
-  canvas.setZoom(currentZ);
-  canvas.setDimensions({ width: currentW, height: currentH });
-  if (cropOverlay) cropOverlay.visible = prevVisible ?? true;
-
-  return data;
+  try {
+    if (cropOverlay) cropOverlay.visible = false;
+    canvas.setZoom(1);
+    canvas.setDimensions({ width: naturalSize.w, height: naturalSize.h });
+    return canvas.toDataURL({ format: fmt, multiplier: 1, quality: 0.92 });
+  } finally {
+    canvas.setZoom(currentZ);
+    canvas.setDimensions({ width: currentW, height: currentH });
+    if (cropOverlay) cropOverlay.visible = prevVisible ?? true;
+  }
 }

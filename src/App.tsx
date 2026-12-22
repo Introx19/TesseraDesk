@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, lazy, Suspense, type CSSProperties } from 'react';
-import { Pin, X, Minus, Square, PanelLeftClose, PanelRightClose, ExternalLink } from 'lucide-react';
+import { Pin, X, Minus, Square, PanelLeftClose, PanelRightClose, ExternalLink, ArrowLeft } from 'lucide-react';
 import Stopwatch from './components/Stopwatch';
 import MiniTimer from './components/MiniTimer';
 import Reminders from './components/Reminders';
@@ -11,6 +11,7 @@ import ToolWindowShell from './components/ToolWindowShell';
 import Settings from './components/Settings';
 import Library from './components/Library';
 import ScreenshotSelect from './components/ScreenshotSelect';
+import ScreenshotCountdown from './components/ScreenshotCountdown';
 import ScreenshotPreview from './components/ScreenshotPreview';
 import Onboarding from './components/Onboarding';
 import WhatsNewModal from './components/WhatsNewModal';
@@ -75,7 +76,14 @@ function matchesShortcut(e: KeyboardEvent, shortcut: string): boolean {
 function App() {
 
 
-  const [activeTab, setActiveTab] = useState<string>('stopwatch');
+  const [rawActiveTab, setActiveTab] = useState<string>('stopwatch');
+  const [rawWallpaperTool, setWallpaperTool] = useState<string>(() => {
+    try {
+      return localStorage.getItem('tesseradesk-wallpaper-tool') || 'library';
+    } catch {
+      return 'library';
+    }
+  });
   const [isPinned, setIsPinned] = useState(false);
   const [isCompact, setIsCompact] = useState(false);
   const [isMini, setIsMini] = useState(false);
@@ -99,6 +107,12 @@ function App() {
 
   useEffect(() => {
     refreshPlugins();
+    const unsub = window.electronAPI?.onPluginsChanged?.(() => {
+      refreshPlugins();
+    });
+    return () => {
+      unsub?.();
+    };
   }, []);
   
   const [showSplash, setShowSplash] = useState(() => {
@@ -110,11 +124,49 @@ function App() {
     return !!sessionStorage.getItem('splashPlayed');
   });
 
-  const { language, pinnedTools, pinnedOrder, multiScreenshot, fastScreenshot, screenshotDelay, saveFastScreenshotDisk, volume, oledProtection, customScreenshotFolder, commandPaletteHotkey } = useSettings();
+  const {
+    language,
+    pinnedTools,
+    pinnedOrder,
+    multiScreenshot,
+    fastScreenshot,
+    screenshotAllDisplays,
+    screenshotDelay,
+    saveFastScreenshotDisk,
+    volume,
+    oledProtection,
+    customScreenshotFolder,
+    commandPaletteHotkey,
+    extendedMode,
+    activeTools,
+    wallpaperAutoRestore,
+    wallpaperDisplayId,
+  } = useSettings();
+
+  const wallpaperRestoredRef = useRef(false);
+  useEffect(() => {
+    if (wallpaperRestoredRef.current) return;
+    wallpaperRestoredRef.current = true;
+    if (parseRoute(window.location.hash) !== '') return;
+    if (!extendedMode || !activeTools.wallpaper || !wallpaperAutoRestore) return;
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          await window.electronAPI?.setWallpaperEnabled?.(true);
+          await window.electronAPI?.setWallpaperTarget?.('wallpaper', wallpaperDisplayId ?? undefined, true);
+        } catch {
+          // Ignore auto-restore errors on unsupported platforms
+        }
+      })();
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [extendedMode, activeTools.wallpaper, wallpaperAutoRestore, wallpaperDisplayId]);
 
   useEffect(() => {
+    const currentRoute = parseRoute(window.location.hash);
+    if (currentRoute !== '' || isCompact) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isCompact) return;
+      if (parseRoute(window.location.hash) !== '' || isCompact) return;
       const activeCombo = commandPaletteHotkey ?? 'CommandOrControl+K';
       if (matchesShortcut(e, activeCombo)) {
         e.preventDefault();
@@ -125,7 +177,37 @@ function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isCompact, commandPaletteHotkey]);
 
+  const isToolOrphaned = (tab: string): boolean => {
+    if (tab.startsWith('plugin-') && pluginsLoaded) {
+      const pid = getPluginIdFromRoute(tab);
+      return !pid || !plugins.some(p => p.id === pid);
+    }
+    if (tab === 'numismatics') {
+      return !(extendedMode && activeTools.numismatics);
+    }
+    const dlcKeys = [
+      'periodicTable', 'desmos', 'formulas', 'integrals', 'converter',
+      'worldClock', 'devTools', 'autoclicker', 'humanTyper', 'superHumanizer', 'creatorStudio',
+    ] as const;
+    if ((dlcKeys as readonly string[]).includes(tab)) {
+      return !activeTools[tab as (typeof dlcKeys)[number]];
+    }
+    return false;
+  };
+  const activeTab = isToolOrphaned(rawActiveTab) ? 'library' : rawActiveTab;
+  const wallpaperTool = isToolOrphaned(rawWallpaperTool) ? 'library' : rawWallpaperTool;
+
   useEffect(() => {
+    if (parseRoute(window.location.hash) !== 'wallpaper') return;
+    try {
+      localStorage.setItem('tesseradesk-wallpaper-tool', wallpaperTool);
+    } catch {
+      // Ignore storage quota or private mode errors
+    }
+  }, [wallpaperTool]);
+
+  useEffect(() => {
+    if (window.location.hash) return;
     const size = getToolConfig(activeTab)?.minSize;
     if (size && window.electronAPI?.ensureMinimumSize && !isCompact) {
       // Main window includes the 60px fixed Sidebar alongside tool content
@@ -137,7 +219,10 @@ function App() {
 
   useEffect(() => {
     if (shouldShowWhatsNewRef.current === null) {
-      shouldShowWhatsNewRef.current = !window.location.hash && checkWhatsNew();
+      shouldShowWhatsNewRef.current =
+        !window.location.hash &&
+        Boolean(localStorage.getItem('tesseradesk-tutorial-seen')) &&
+        checkWhatsNew();
     }
     if (!shouldShowWhatsNewRef.current) return;
 
@@ -208,13 +293,23 @@ function App() {
     else document.body.classList.remove('opaque-bg');
   }, [isOpaque]);
 
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'tesseradesk-opaque' && e.newValue !== null) {
+        setIsOpaque(e.newValue === 'true');
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
   const hash = window.location.hash;
   // Имя маршрута сравниваем точно (не через includes), иначе плагин с "calc", "notes" и т.п. в id открывал бы встроенный инструмент
   const route = parseRoute(hash);
   const isPreview = isPreviewRoute(route);
 
   useEffect(() => {
-    if (hash) {
+    if (hash && route !== 'wallpaper' && route !== 'screenshot-select' && route !== 'screenshot-countdown' && !isPreview) {
       const toolId = route;
       let size = getToolConfig(toolId)?.minSize;
       if (!size && toolId.startsWith('plugin-')) {
@@ -228,10 +323,17 @@ function App() {
         window.electronAPI.ensureMinimumSize(size.width, size.height);
       }
     }
-  }, [hash, route, plugins]);
+  }, [hash, route, isPreview, plugins]);
   
   // Хуки должны вызываться до любых ранних return (правила хуков React), поэтому этот блок стоит здесь.
   const modal = useModal();
+  const miniTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (miniTimerRef.current) clearTimeout(miniTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     // Диалоги обновления показывает только главное окно; у окон-инструментов есть hash
@@ -268,6 +370,7 @@ function App() {
   if (route === 'image-editor') return <Suspense fallback={null}><ImageEditor /></Suspense>;
 
   if (route === 'screenshot-select') return <ScreenshotSelect />;
+  if (route === 'screenshot-countdown') return <ScreenshotCountdown />;
   if (route === 'stopwatch') return <ToolWindowShell><Stopwatch /></ToolWindowShell>;
   if (route === 'minitimer') return <ToolWindowShell><MiniTimer /></ToolWindowShell>;
   if (route === 'reminders') return <ToolWindowShell><Reminders /></ToolWindowShell>;
@@ -292,12 +395,129 @@ function App() {
     const pluginId = routePluginId;
     const plugin = plugins.find(p => p.id === pluginId);
     if (plugin) {
-      return <ToolWindowShell edgeToEdge={Boolean(plugin.windowSize?.edgeToEdge)}><Suspense fallback={null}><PluginShell plugin={plugin} /></Suspense></ToolWindowShell>;
+      return <ToolWindowShell edgeToEdge={Boolean(plugin.windowSize?.edgeToEdge)}><Suspense fallback={null}><PluginShell key={plugin.id} plugin={plugin} /></Suspense></ToolWindowShell>;
     } else if (!pluginsLoaded) {
       return <ToolWindowShell>{null}</ToolWindowShell>;
     } else {
       return <ToolWindowShell><div className="p-4 text-red-500">{t(language as Lang, 'pluginLoadingNotFound').replace('{id}', pluginId)}</div></ToolWindowShell>;
     }
+  }
+  if (route === 'wallpaper') {
+    const renderWallpaperContent = () => {
+      if (wallpaperTool === 'library') {
+        return (
+          <Library
+            plugins={plugins}
+            onOpenTool={(tool) => setWallpaperTool(tool)}
+            openPaint={() => window.electronAPI?.openPaint()}
+            takeScreenshot={() => window.electronAPI?.takeScreenshot(multiScreenshot, fastScreenshot, screenshotDelay, saveFastScreenshotDisk, customScreenshotFolder, screenshotAllDisplays)}
+          />
+        );
+      }
+      const wpPluginId = getPluginIdFromRoute(wallpaperTool);
+      if (wpPluginId !== null) {
+        const plugin = plugins.find(p => p.id === wpPluginId);
+        if (plugin) {
+          return <Suspense fallback={null}><PluginShell key={plugin.id} plugin={plugin} /></Suspense>;
+        }
+        return !pluginsLoaded ? null : <div className="p-4 text-red-500">{t(language as Lang, 'pluginLoadingNotFound').replace('{id}', wpPluginId)}</div>;
+      }
+      switch (wallpaperTool) {
+        case 'stopwatch': return <Stopwatch />;
+        case 'minitimer': return <MiniTimer />;
+        case 'reminders': return <Reminders />;
+        case 'calc': return <Calculator />;
+        case 'tasks': return <Tasks />;
+        case 'notes': return <Notes />;
+        case 'periodicTable': return <Suspense fallback={null}><PeriodicTable /></Suspense>;
+        case 'desmos': return <Suspense fallback={null}><Graphs /></Suspense>;
+        case 'formulas': return <Suspense fallback={null}><Formulas /></Suspense>;
+        case 'integrals': return <Suspense fallback={null}><Integrals /></Suspense>;
+        case 'converter': return <Suspense fallback={null}><Converter /></Suspense>;
+        case 'worldClock': return <Suspense fallback={null}><WorldClock /></Suspense>;
+        case 'devTools': return <Suspense fallback={null}><DevTools /></Suspense>;
+        case 'autoclicker': return <Suspense fallback={null}><AutoClicker /></Suspense>;
+        case 'numismatics': return <Suspense fallback={null}><Numismatics /></Suspense>;
+        case 'humanTyper': return <Suspense fallback={null}><HumanTyper /></Suspense>;
+        case 'superHumanizer': return <Suspense fallback={null}><SuperHumanizer /></Suspense>;
+        case 'creatorStudio': return <Suspense fallback={null}><CreatorStudio onPluginsChange={refreshPlugins} /></Suspense>;
+        default: return null;
+      }
+    };
+
+    const wpPluginId = getPluginIdFromRoute(wallpaperTool);
+    const activePlugin = wpPluginId !== null ? plugins.find(p => p.id === wpPluginId) : undefined;
+    const isEdgeToEdge = Boolean(activePlugin?.windowSize?.edgeToEdge);
+
+    return (
+      <div style={{ width: '100vw', height: '100vh', background: 'var(--bg-modal)', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+        {wallpaperTool !== 'library' && (
+          isEdgeToEdge ? (
+            <button
+              type="button"
+              className="action-btn"
+              onClick={() => setWallpaperTool('library')}
+              title={t(language as Lang, 'libTitle')}
+              aria-label={t(language as Lang, 'libTitle')}
+              style={{
+                position: 'fixed',
+                top: '10px',
+                right: '12px',
+                zIndex: 50,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '5px 10px',
+                fontSize: '0.82em',
+                background: 'var(--bg-modal)',
+                border: '1px solid var(--glass-border)',
+                borderRadius: '999px',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
+              }}
+            >
+              <ArrowLeft size={14} />
+              <span>{t(language as Lang, 'libTitle')}</span>
+            </button>
+          ) : (
+            <div style={{ flexShrink: 0, display: 'flex', justifyContent: 'flex-end', padding: '8px 14px 4px' }}>
+              <button
+                type="button"
+                className="action-btn"
+                onClick={() => setWallpaperTool('library')}
+                title={t(language as Lang, 'libTitle')}
+                aria-label={t(language as Lang, 'libTitle')}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '5px 10px',
+                  fontSize: '0.82em',
+                  background: 'var(--bg-card)',
+                  border: '1px solid var(--glass-border)',
+                  borderRadius: '999px',
+                }}
+              >
+                <ArrowLeft size={14} />
+                <span>{t(language as Lang, 'libTitle')}</span>
+              </button>
+            </div>
+          )
+        )}
+        <div
+          style={{
+            flex: 1,
+            minHeight: 0,
+            width: '100%',
+            height: '100%',
+            display: 'flex',
+            flexDirection: 'column',
+            ...(wallpaperTool !== 'library' && !isEdgeToEdge ? { padding: '4px 16px 16px' } : {}),
+          }}
+        >
+          {renderWallpaperContent()}
+        </div>
+      </div>
+    );
   }
   if (route === 'library') return (
     <ToolWindowShell>
@@ -312,7 +532,7 @@ function App() {
           window.electronAPI?.windowClose();
         }}
         takeScreenshot={() => {
-          window.electronAPI?.takeScreenshot(multiScreenshot, fastScreenshot, screenshotDelay, saveFastScreenshotDisk, customScreenshotFolder);
+          window.electronAPI?.takeScreenshot(multiScreenshot, fastScreenshot, screenshotDelay, saveFastScreenshotDisk, customScreenshotFolder, screenshotAllDisplays);
           window.electronAPI?.windowClose();
         }}
       />
@@ -337,6 +557,11 @@ function App() {
   };
 
   const toggleCompact = () => {
+    if (miniTimerRef.current) {
+      clearTimeout(miniTimerRef.current);
+      miniTimerRef.current = null;
+    }
+    setMiniAnimating(false);
     const newCompact = !isCompact;
     setIsCompact(newCompact);
     setIsMini(false);
@@ -357,7 +582,9 @@ function App() {
     if (!isMini) {
       // Collapse: animate out → resize → show mini
       setMiniAnimating(true);
-      setTimeout(() => {
+      if (miniTimerRef.current) clearTimeout(miniTimerRef.current);
+      miniTimerRef.current = setTimeout(() => {
+        miniTimerRef.current = null;
         setIsMini(true);
         localStorage.setItem('td-mini', 'true');
         window.electronAPI?.setMiniMode(true);
@@ -380,8 +607,8 @@ function App() {
       return;
     }
     if (tool.startsWith('plugin-') && window.electronAPI) {
-      const pluginId = tool.slice('plugin-'.length);
-      const matched = plugins.find(p => p.id === pluginId);
+      const pluginId = getPluginIdFromRoute(tool);
+      const matched = pluginId ? plugins.find(p => p.id === pluginId) : undefined;
       if (matched?.openInWindow) {
         window.electronAPI.openToolWindow(tool);
         return;
@@ -402,11 +629,12 @@ function App() {
 
 
   const takeScreenshot = () => {
-    if (window.electronAPI) window.electronAPI.takeScreenshot(multiScreenshot, fastScreenshot, screenshotDelay, saveFastScreenshotDisk, customScreenshotFolder);
+    if (window.electronAPI) window.electronAPI.takeScreenshot(multiScreenshot, fastScreenshot, screenshotDelay, saveFastScreenshotDisk, customScreenshotFolder, screenshotAllDisplays);
   };
 
-  const matchedPlugin = activeTab.startsWith('plugin-')
-    ? plugins.find(p => p.id === activeTab.replace('plugin-', ''))
+  const activePluginId = activeTab.startsWith('plugin-') ? getPluginIdFromRoute(activeTab) : null;
+  const matchedPlugin = activePluginId !== null
+    ? plugins.find(p => p.id === activePluginId)
     : undefined;
 
   return (
@@ -589,15 +817,15 @@ function App() {
             {activeTab === 'superHumanizer' && <SuperHumanizer />}
             {activeTab === 'creatorStudio' && <CreatorStudio onPluginsChange={refreshPlugins} />}
           </Suspense>
-          {activeTab === 'settings' && <Settings />}
+          {activeTab === 'settings' && <Settings onPluginsChange={refreshPlugins} />}
           {activeTab === 'library' && <Library onOpenTool={openToolOption} openPaint={openPaint} takeScreenshot={takeScreenshot} plugins={plugins} />}
           {activeTab.startsWith('plugin-') && (
             matchedPlugin ? (
               <Suspense fallback={null}>
-                <PluginShell plugin={matchedPlugin} />
+                <PluginShell key={matchedPlugin.id} plugin={matchedPlugin} />
               </Suspense>
             ) : (
-              <div className="p-4 text-red-500">{t(language as Lang, 'pluginLoadingNotFound').replace('{id}', activeTab)}</div>
+              <div className="p-4 text-red-500">{t(language as Lang, 'pluginLoadingNotFound').replace('{id}', getPluginIdFromRoute(activeTab) ?? activeTab)}</div>
             )
           )}
       </div>

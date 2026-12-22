@@ -213,7 +213,6 @@ export function insertImageLayer(
     }
 
     canvas.renderAll();
-    ctx.saveHistory();
 
     ctx.scheduleTimeout(() => {
       const cont = ctx.canvasScrollRef.current;
@@ -286,9 +285,15 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
     Boolean(obj && (obj === ctx.cropRectRef.current || (obj as LayeredFabricObject).isCropOverlay));
 
   canvas.on('object:modified', e => { if (!isCropOverlay(e.target)) ctx.saveHistory(); });
-  canvas.on('object:removed', e => { if (!isCropOverlay(e.target)) ctx.saveHistory(); });
+  canvas.on('object:removed', e => {
+    if (!ctx.isDrawingShape.current && !ctx.isSprayingRef.current && !isCropOverlay(e.target)) {
+      ctx.saveHistory();
+    }
+  });
   canvas.on('object:added', e => {
-    if (!ctx.isDrawingShape.current && !isCropOverlay(e.target)) ctx.saveHistory();
+    if (!ctx.isDrawingShape.current && !ctx.isSprayingRef.current && !isCropOverlay(e.target)) {
+      ctx.saveHistory();
+    }
   });
   canvas.on('path:created', e => {
     if (e.path) setLayerId(e.path, ctx.stateRef.current.activeLayerId);
@@ -302,10 +307,14 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
     const height = obj.getScaledHeight();
     let l = obj.left ?? 0;
     let topPos = obj.top ?? 0;
-    if (l < 0) l = 0;
-    if (topPos < 0) topPos = 0;
-    if (l + width > W) l = W - width;
-    if (topPos + height > H) topPos = H - height;
+    if (width <= W) {
+      if (l < 0) l = 0;
+      if (l + width > W) l = W - width;
+    }
+    if (height <= H) {
+      if (topPos < 0) topPos = 0;
+      if (topPos + height > H) topPos = H - height;
+    }
     obj.set({ left: l, top: topPos });
     obj.setCoords();
   });
@@ -318,19 +327,21 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
   });
   canvas.on('mouse:out', e => {
     const obj = e.target;
-    if (!obj) return;
+    if (!obj || getLayerId(obj) === 'bg' || ctx.stateRef.current.mode !== 'select') return;
     obj.set('shadow', undefined);
     canvas.renderAll();
   });
 
-  canvas.on('selection:created', e => {
+  const handleSelection = (e: { selected?: fabric.FabricObject[] }) => {
     const obj = e.selected?.[0];
     if (obj?.type === 'i-text') {
       ctx.onSelectionTextSync(true, obj as fabric.IText);
     } else {
       ctx.onSelectionTextSync(false);
     }
-  });
+  };
+  canvas.on('selection:created', handleSelection);
+  canvas.on('selection:updated', handleSelection);
   canvas.on('selection:cleared', () => ctx.onSelectionTextSync(false));
 
   canvas.on('mouse:wheel', opt => {
@@ -428,7 +439,6 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
       setLayerId(grp, al);
       canvas.add(grp);
       ctx.onStepCountIncrement();
-      ctx.saveHistory();
       return;
     }
 
@@ -570,14 +580,15 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
 
     if (m === 'spray') {
       if (ctx.sprayDotsRef.current.length > 0) {
-        ctx.isSprayingRef.current = false;
         const grp = new fabric.Group(ctx.sprayDotsRef.current, { selectable: isSelect, evented: isSelect });
         setLayerId(grp, al);
         ctx.sprayDotsRef.current.forEach(d => canvas.remove(d));
+        ctx.isSprayingRef.current = false;
         canvas.add(grp);
         canvas.renderAll();
-        ctx.saveHistory();
         ctx.sprayDotsRef.current = [];
+      } else {
+        ctx.isSprayingRef.current = false;
       }
       return;
     }
@@ -596,12 +607,13 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
       return;
     }
 
+    const targetOpacity = ctx.stateRef.current.opacityPct / 100;
     placeholder.set({ selectable: isSelect, evented: isSelect, opacity: 0 });
     canvas.renderAll();
     const startTime = performance.now();
     const animate = (time: number) => {
       const progress = Math.min((time - startTime) / 250, 1);
-      placeholder.set({ opacity: progress });
+      placeholder.set({ opacity: progress * targetOpacity });
       canvas.renderAll();
       if (progress < 1) requestAnimationFrame(animate);
       else ctx.saveHistory();

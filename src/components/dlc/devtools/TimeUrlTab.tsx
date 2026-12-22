@@ -42,7 +42,7 @@ export default function TimeUrlTab({
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 600 }}>Unix Timestamp</h3>
+          <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 600 }}>{t(language, 'dtUnixTitle')}</h3>
           <button
             className="btn"
             onClick={() => setTimeInput(Math.floor(Date.now() / 1000).toString())}
@@ -77,10 +77,10 @@ export default function TimeUrlTab({
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: isSm ? '1fr' : '1fr 1fr', gap: '10px' }}>
               {[
-                { label: 'Local Time', val: timeOutput.local, id: 'time-local' },
-                { label: 'UTC ISO', val: timeOutput.iso, id: 'time-iso' },
-                { label: 'Unix (sec)', val: timeOutput.sec, id: 'time-sec' },
-                { label: 'Unix (ms)', val: timeOutput.ms, id: 'time-ms' },
+                { label: t(language, 'dtLocalTime'), val: timeOutput.local, id: 'time-local' },
+                { label: t(language, 'dtUtcIso'), val: timeOutput.iso, id: 'time-iso' },
+                { label: t(language, 'dtUnixSec'), val: timeOutput.sec, id: 'time-sec' },
+                { label: t(language, 'dtUnixMs'), val: timeOutput.ms, id: 'time-ms' },
               ].map((item) => (
                 <div
                   key={item.id}
@@ -144,7 +144,7 @@ export default function TimeUrlTab({
           gap: '12px',
         }}
       >
-        <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 600 }}>URL Parser</h3>
+        <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 600 }}>{t(language, 'dtUrlParserTitle')}</h3>
         <input
           className="task-input"
           placeholder={t(language, 'dtUrlPlaceholder')}
@@ -171,10 +171,10 @@ export default function TimeUrlTab({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div style={{ display: 'grid', gridTemplateColumns: isSm ? '1fr' : '1fr 1fr', gap: '10px' }}>
                 {[
-                  { label: 'Protocol', val: parsedUrl.protocol, id: 'url-proto' },
-                  { label: 'Host', val: parsedUrl.host, id: 'url-host' },
-                  { label: 'Pathname', val: parsedUrl.pathname, id: 'url-path' },
-                  { label: 'Hash', val: parsedUrl.hash || '', id: 'url-hash' },
+                  { label: t(language, 'dtProtocol'), val: parsedUrl.protocol, id: 'url-proto' },
+                  { label: t(language, 'dtHost'), val: parsedUrl.host, id: 'url-host' },
+                  { label: t(language, 'dtPathname'), val: parsedUrl.pathname, id: 'url-path' },
+                  { label: t(language, 'dtHash'), val: parsedUrl.hash || '', id: 'url-hash' },
                 ].map((item) => (
                   <div
                     key={item.id}
@@ -225,7 +225,7 @@ export default function TimeUrlTab({
 
               <div>
                 <div style={{ fontSize: '0.9em', fontWeight: 600, marginBottom: '6px' }}>
-                  Search Parameters ({parsedUrl.searchParams.length})
+                  {t(language, 'dtSearchParams')} ({parsedUrl.searchParams.length})
                 </div>
                 {parsedUrl.searchParams.length > 0 ? (
                   <div
@@ -252,8 +252,8 @@ export default function TimeUrlTab({
                             textAlign: 'left',
                           }}
                         >
-                          <th style={{ padding: '8px 12px' }}>Key</th>
-                          <th style={{ padding: '8px 12px' }}>Value</th>
+                          <th style={{ padding: '8px 12px' }}>{t(language, 'dtParamKey')}</th>
+                          <th style={{ padding: '8px 12px' }}>{t(language, 'dtParamValue')}</th>
                           <th style={{ padding: '8px 12px', width: '40px' }}></th>
                         </tr>
                       </thead>
@@ -290,7 +290,7 @@ export default function TimeUrlTab({
                   </div>
                 ) : (
                   <div style={{ color: 'var(--text-muted)', fontSize: '0.85em', fontStyle: 'italic' }}>
-                    No search parameters
+                    {t(language, 'dtNoSearchParams')}
                   </div>
                 )}
               </div>

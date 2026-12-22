@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { X, Sparkles, StickyNote, Layers, Crop, Volume2, Zap } from 'lucide-react';
+import { X, Sparkles, Camera, BookOpen, Monitor, ShieldCheck } from 'lucide-react';
 import { useSettings } from '../contexts/SettingsContext';
 import { CURRENT_VERSION } from '../utils/whatsNew';
 import { t, type Lang } from '../i18n/texts';
@@ -71,7 +71,7 @@ export default function WhatsNewModal({ onClose }: WhatsNewModalProps) {
 
   const items = [
     {
-      Icon: Crop,
+      Icon: Camera,
       color: 'color-mix(in srgb, #ec4899 68%, var(--text-main))',
       bg: 'rgba(236, 72, 153, 0.14)',
       category: t(lang, 'whatsNewCatEditor'),
@@ -79,36 +79,28 @@ export default function WhatsNewModal({ onClose }: WhatsNewModalProps) {
       desc: t(lang, 'whatsNewV19_1_Desc'),
     },
     {
-      Icon: StickyNote,
-      color: 'color-mix(in srgb, #0ea5e9 68%, var(--text-main))',
-      bg: 'rgba(14, 165, 233, 0.14)',
+      Icon: BookOpen,
+      color: 'color-mix(in srgb, #8b5cf6 68%, var(--text-main))',
+      bg: 'rgba(139, 92, 246, 0.14)',
       category: t(lang, 'whatsNewCatWorkspace'),
       title: t(lang, 'whatsNewV19_2_Title'),
       desc: t(lang, 'whatsNewV19_2_Desc'),
     },
     {
-      Icon: Volume2,
-      color: 'color-mix(in srgb, #d97706 68%, var(--text-main))',
-      bg: 'rgba(217, 119, 6, 0.14)',
+      Icon: Monitor,
+      color: 'color-mix(in srgb, #0ea5e9 68%, var(--text-main))',
+      bg: 'rgba(14, 165, 233, 0.14)',
       category: t(lang, 'whatsNewCatTools'),
       title: t(lang, 'whatsNewV19_3_Title'),
       desc: t(lang, 'whatsNewV19_3_Desc'),
     },
     {
-      Icon: Layers,
-      color: 'color-mix(in srgb, #8b5cf6 68%, var(--text-main))',
-      bg: 'rgba(139, 92, 246, 0.14)',
-      category: t(lang, 'whatsNewCatTools'),
-      title: t(lang, 'whatsNewV19_4_Title'),
-      desc: t(lang, 'whatsNewV19_4_Desc'),
-    },
-    {
-      Icon: Zap,
+      Icon: ShieldCheck,
       color: 'color-mix(in srgb, #10b981 68%, var(--text-main))',
       bg: 'rgba(16, 185, 129, 0.14)',
       category: t(lang, 'whatsNewCatEngine'),
-      title: t(lang, 'whatsNewV19_5_Title'),
-      desc: t(lang, 'whatsNewV19_5_Desc'),
+      title: t(lang, 'whatsNewV19_4_Title'),
+      desc: t(lang, 'whatsNewV19_4_Desc'),
     },
   ];
 

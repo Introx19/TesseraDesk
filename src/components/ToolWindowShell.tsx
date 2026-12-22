@@ -1,6 +1,22 @@
 import { useEffect, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { X, Minus, Square, Maximize2, Minimize2 } from 'lucide-react';
 import { useWindowSize } from '../hooks/useWindowSize';
+import { t, type Lang } from '../i18n/texts';
+
+function readStoredLanguage(): Lang {
+  try {
+    const raw = localStorage.getItem('tesseradesk-settings');
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (typeof parsed === 'object' && parsed !== null && (parsed as { language?: unknown }).language === 'ru') {
+        return 'ru';
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 'en';
+}
 
 interface ToolWindowShellProps {
   children: ReactNode;
@@ -14,6 +30,17 @@ export default function ToolWindowShell({ children, edgeToEdge = false }: ToolWi
   const { isXs, isSm } = useWindowSize();
   const [isMaximized, setIsMaximized] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [lang, setLang] = useState<Lang>(() => readStoredLanguage());
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'tesseradesk-settings') {
+        setLang(readStoredLanguage());
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   useEffect(() => {
     const unsubMax = window.electronAPI?.onWindowMaximized?.((maximized) => {
@@ -55,11 +82,22 @@ export default function ToolWindowShell({ children, edgeToEdge = false }: ToolWi
   };
 
   if (isXs) {
-    // Absolute minimal: content fills 100%, tiny drag region at top
+    // Absolute minimal: content fills 100%, tiny drag region at top + compact close button
     return (
       <div className="app-container" style={containerStyle}>
-        {/* 8px drag strip at top, invisible but draggable */}
-        <div className="titlebar-drag-region" style={{ height: '8px' }} />
+        <div className="titlebar-drag-region" style={{ height: '8px' }}>
+          <div className="titlebar-controls" style={{ marginLeft: 'auto', height: '20px' }}>
+            <button
+              className="win-btn close"
+              style={{ width: '20px', height: '20px' }}
+              onClick={() => window.electronAPI?.windowClose?.()}
+              title={t(lang, 'closeWindow')}
+              aria-label={t(lang, 'closeWindow')}
+            >
+              <X size={11} />
+            </button>
+          </div>
+        </div>
         <div style={{ flex: 1, overflow: 'hidden', padding: edgeToEdge ? 0 : '8px 6px 6px' }}>
           {children}
         </div>
@@ -81,8 +119,8 @@ export default function ToolWindowShell({ children, edgeToEdge = false }: ToolWi
               className="win-btn hide"
               style={{ height: '24px', width: '24px' }}
               onClick={() => window.electronAPI?.windowMinimize?.()}
-              title="Minimize"
-              aria-label="Minimize"
+              title={t(lang, 'minimizeWindow')}
+              aria-label={t(lang, 'minimizeWindow')}
             >
               <Minus size={12} />
             </button>
@@ -90,14 +128,14 @@ export default function ToolWindowShell({ children, edgeToEdge = false }: ToolWi
               className="win-btn close"
               style={{ height: '24px', width: '24px' }}
               onClick={() => window.electronAPI?.windowClose?.()}
-              title="Close"
-              aria-label="Close"
+              title={t(lang, 'closeWindow')}
+              aria-label={t(lang, 'closeWindow')}
             >
               <X size={12} />
             </button>
           </div>
         </div>
-        <div style={{ flex: 1, overflow: 'hidden', padding: edgeToEdge ? '24px 0 0 0' : '4px 8px 8px' }}>
+        <div style={{ flex: 1, overflow: 'hidden', padding: edgeToEdge ? '24px 0 0 0' : '24px 8px 8px' }}>
           {children}
         </div>
       </div>
@@ -132,8 +170,8 @@ export default function ToolWindowShell({ children, edgeToEdge = false }: ToolWi
             className="win-btn fullscreen"
             style={{ width: '28px', height: '28px' }}
             onClick={() => window.electronAPI?.windowToggleFullscreen?.()}
-            title="Exit Fullscreen (F11)"
-            aria-label="Exit Fullscreen (F11)"
+            title={t(lang, 'winExitFullscreen')}
+            aria-label={t(lang, 'winExitFullscreen')}
           >
             <Minimize2 size={13} />
           </button>
@@ -141,8 +179,8 @@ export default function ToolWindowShell({ children, edgeToEdge = false }: ToolWi
             className="win-btn close"
             style={{ width: '28px', height: '28px' }}
             onClick={() => window.electronAPI?.windowClose?.()}
-            title="Close"
-            aria-label="Close"
+            title={t(lang, 'closeWindow')}
+            aria-label={t(lang, 'closeWindow')}
           >
             <X size={13} />
           </button>
@@ -153,8 +191,8 @@ export default function ToolWindowShell({ children, edgeToEdge = false }: ToolWi
             <button
               className="win-btn hide"
               onClick={() => window.electronAPI?.windowMinimize?.()}
-              title="Minimize"
-              aria-label="Minimize"
+              title={t(lang, 'minimizeWindow')}
+              aria-label={t(lang, 'minimizeWindow')}
             >
               <Minus size={14} />
             </button>
@@ -162,8 +200,8 @@ export default function ToolWindowShell({ children, edgeToEdge = false }: ToolWi
               <button
                 className="win-btn maximize"
                 onClick={() => window.electronAPI?.windowToggleMaximize?.()}
-                title="Maximize"
-                aria-label="Maximize"
+                title={t(lang, 'maximizeWindow')}
+                aria-label={t(lang, 'maximizeWindow')}
               >
                 <Square size={12} style={isMaximized && !isFullscreen ? { transform: 'scale(0.8)' } : undefined} />
               </button>
@@ -171,16 +209,16 @@ export default function ToolWindowShell({ children, edgeToEdge = false }: ToolWi
             <button
               className="win-btn fullscreen"
               onClick={() => window.electronAPI?.windowToggleFullscreen?.()}
-              title={isFullscreen ? 'Exit Fullscreen (F11)' : 'Fullscreen (F11)'}
-              aria-label={isFullscreen ? 'Exit Fullscreen (F11)' : 'Fullscreen (F11)'}
+              title={isFullscreen ? t(lang, 'winExitFullscreen') : t(lang, 'winFullscreen')}
+              aria-label={isFullscreen ? t(lang, 'winExitFullscreen') : t(lang, 'winFullscreen')}
             >
               {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
             </button>
             <button
               className="win-btn close"
               onClick={() => window.electronAPI?.windowClose?.()}
-              title="Close"
-              aria-label="Close"
+              title={t(lang, 'closeWindow')}
+              aria-label={t(lang, 'closeWindow')}
             >
               <X size={14} />
             </button>

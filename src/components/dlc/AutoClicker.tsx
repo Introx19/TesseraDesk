@@ -3,7 +3,8 @@ import React, { useState, useEffect } from 'react';
 import { useSettings } from '../../contexts/SettingsContext';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { t, type Lang } from '../../i18n/texts';
-import { MousePointerClick, Zap, Keyboard, Mouse, X } from 'lucide-react';
+import { keyEventToAccelerator } from '../../utils/hotkeys';
+import { MousePointerClick, Zap, Keyboard, Mouse, X, AlertCircle } from 'lucide-react';
 
 const DELAY_PRESETS: ReadonlyArray<{ value: number; unit: 'ms' | 's'; label: string }> = [
   { value: 10, unit: 'ms', label: '10 ms' },
@@ -28,6 +29,7 @@ export default function AutoClicker() {
   const { isSm } = useWindowSize();
 
   const [isActive, setIsActive] = useState(false);
+  const [runtimeError, setRuntimeError] = useState('');
   const [localHotkey, setLocalHotkey] = useState(autoclickerHotkey);
   const [editingInterval, setEditingInterval] = useState<string | null>(null);
 
@@ -36,15 +38,35 @@ export default function AutoClicker() {
   }, [autoclickerHotkey]);
 
   useEffect(() => {
+    let mounted = true;
     let cleanupFn: (() => void) | undefined;
+    let cleanupErrorFn: (() => void) | undefined;
+    if (window.electronAPI?.getAutoclickerState) {
+      window.electronAPI.getAutoclickerState()
+        .then((state) => {
+          if (!mounted || !state) return;
+          setIsActive(Boolean(state.active));
+          if (state.error) setRuntimeError(state.error);
+        })
+        .catch(() => {
+          // Ignore initial state fetch errors in non-electron test environments
+        });
+    }
     const handleStateChange = (active: boolean) => {
       setIsActive(active);
     };
     if (window.electronAPI?.onAutoclickerStateChanged) {
       cleanupFn = window.electronAPI.onAutoclickerStateChanged(handleStateChange);
     }
+    if (window.electronAPI?.onAutoclickerError) {
+      cleanupErrorFn = window.electronAPI.onAutoclickerError((err: string) => {
+        setRuntimeError(err || '');
+      });
+    }
     return () => {
+      mounted = false;
       if (cleanupFn) cleanupFn();
+      if (cleanupErrorFn) cleanupErrorFn();
     };
   }, []);
 
@@ -58,25 +80,8 @@ export default function AutoClicker() {
   }, [autoclickerHotkey, autoclickerInterval, autoclickerIntervalUnit, autoclickerButton, autoclickerRandomize, autoclickerClickDelay]);
 
   const handleShortcutChange = (e: React.KeyboardEvent) => {
-    e.preventDefault();
-    const keys = [];
-    if (e.ctrlKey) keys.push('CommandOrControl');
-    if (e.altKey) keys.push('Alt');
-    if (e.shiftKey) keys.push('Shift');
-    if (e.metaKey && !e.ctrlKey) keys.push('CommandOrControl');
-
-    if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
-
-    if ((e.key === 'Backspace' || e.key === 'Delete') && keys.length === 0) {
-      setLocalHotkey('');
-      updateSettings({ autoclickerHotkey: '' });
-      return;
-    }
-
-    const pressedKey = e.key.length === 1 ? e.key.toUpperCase() : e.key;
-    keys.push(pressedKey);
-
-    const newShortcut = keys.join('+');
+    const newShortcut = keyEventToAccelerator(e);
+    if (newShortcut === null) return;
     setLocalHotkey(newShortcut);
     updateSettings({ autoclickerHotkey: newShortcut });
   };
@@ -100,6 +105,24 @@ export default function AutoClicker() {
       </div>
 
       <div className="tool-content" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px', overflowY: 'auto' }}>
+
+        {runtimeError && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            background: 'rgba(239, 68, 68, 0.14)',
+            border: '1px solid rgba(239, 68, 68, 0.4)',
+            color: '#ef4444',
+            fontSize: '0.85em',
+            fontWeight: 600
+          }}>
+            <AlertCircle size={16} style={{ flexShrink: 0 }} />
+            <span style={{ flex: 1 }}>{t(lang, 'acRuntimeError')}: {runtimeError}</span>
+          </div>
+        )}
 
         {/* Status Hero Card */}
         <div style={{

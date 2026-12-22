@@ -122,10 +122,24 @@ const SuperHumanizer = () => {
       if (e.shiftKey) pressed += 'Shift+';
 
       let keyName = e.key;
-      if (keyName.length === 1) keyName = keyName.toUpperCase();
+      if (keyName === ' ') keyName = 'Space';
+      else if (keyName.length === 1) keyName = keyName.toUpperCase();
       pressed += keyName;
 
-      if (pressed.toLowerCase() === panicHotkey.toLowerCase() || e.key.toLowerCase() === panicHotkey.toLowerCase()) {
+      const target = e.target as HTMLElement | null;
+      const isEditableTarget = Boolean(
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      );
+      const isSingleNonFKey = !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && !/^F\d{1,2}$/i.test(e.key);
+
+      if (
+        !(isEditableTarget && isSingleNonFKey) &&
+        (pressed.toLowerCase() === panicHotkey.toLowerCase() || keyName.toLowerCase() === panicHotkey.toLowerCase())
+      ) {
         e.preventDefault();
         const winHeight = window.innerHeight;
         if (!isDisguised && winHeight < 200) return;
@@ -145,6 +159,7 @@ const SuperHumanizer = () => {
 
   const saveSettings = async () => {
     updateSettings({ geminiApiKey: apiKey, geminiModel: model, superHumanizerLanguage: language, panicHotkey });
+    window.electronAPI?.updateAiKey?.(apiKey);
     setShowSettings(false);
   };
 
@@ -172,7 +187,7 @@ const SuperHumanizer = () => {
     setAnalysisResult('');
     setAnalysisMeta(null);
     try {
-      const res = await window.electronAPI.analyzeText({ text, context, useWebSearch });
+      const res = await window.electronAPI.analyzeText({ text, context, useWebSearch, language: activeLang, model });
       const nextLogs = res.logs;
       if (nextLogs?.length) {
         setActionLogs(prev => [...prev, ...nextLogs]);
@@ -207,9 +222,9 @@ const SuperHumanizer = () => {
     const wc = wordCount(text);
     if (wc > MAX_SAFE_WORDS) {
       setInputError(t(activeLang, 'shErrorLength').replace('{count}', wc.toString()).replace('{max}', MAX_SAFE_WORDS.toString()));
-    } else {
-      setInputError('');
+      return;
     }
+    setInputError('');
     setIsHumanizing(true);
     setWordDiff(null);
     setHumanizeMeta(null);
@@ -313,7 +328,13 @@ const SuperHumanizer = () => {
         model={model}
         panicHotkey={panicHotkey}
         showSettings={showSettings}
-        onOpenSettings={() => setShowSettings(true)}
+        onOpenSettings={() => {
+          setApiKey(geminiApiKey || '');
+          setModel(geminiModel || 'gemini-3.6-flash');
+          setLanguage(superHumanizerLanguage || 'ru');
+          setPanicHotkey(globalPanicHotkey || 'F9');
+          setShowSettings(true);
+        }}
         onOpenLogs={() => setShowLogs(true)}
         onDisguise={() => setIsDisguised(true)}
       />

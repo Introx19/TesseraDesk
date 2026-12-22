@@ -1,10 +1,44 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { X, Minus, Trash2, Crop, Check, EyeOff, Eye, Eraser, Type, Loader2, ZoomIn, ZoomOut, MousePointer2, Copy, Download } from 'lucide-react';
+import {
+  X,
+  Minus,
+  Trash2,
+  Crop,
+  Check,
+  EyeOff,
+  Eye,
+  Eraser,
+  Type,
+  Loader2,
+  ZoomIn,
+  ZoomOut,
+  MousePointer2,
+  Copy,
+  Download,
+  Pencil,
+  ArrowUpRight,
+  Square,
+  Grid3x3,
+  Undo2,
+  Redo2,
+  Pin,
+  PinOff,
+  Paintbrush,
+} from 'lucide-react';
 import Tesseract from 'tesseract.js';
 import { useSettings } from '../contexts/SettingsContext';
 import { t, type Lang } from '../i18n/texts';
+import { applyMosaicBlur, drawArrow } from '../utils/screenshotHelpers';
 
 type PointerInputEvent = React.MouseEvent | React.TouchEvent | MouseEvent | TouchEvent;
+type DrawTool = 'pen' | 'arrow' | 'rect' | 'blur' | 'eraser';
+type StrokeSize = 'sm' | 'md' | 'lg';
+
+const STROKE_MULTIPLIER: Record<StrokeSize, number> = {
+  sm: 0.7,
+  md: 1.2,
+  lg: 2.2,
+};
 
 function getClientPoint(e: PointerInputEvent): { clientX: number; clientY: number } | null {
   if ('touches' in e) {
@@ -37,6 +71,9 @@ export default function ScreenshotPreview() {
 
   // Drawing & Mode state
   const [mode, setMode] = useState<'none' | 'draw' | 'crop' | 'ocr'>('none');
+  const [drawTool, setDrawTool] = useState<DrawTool>('pen');
+  const [strokeSize, setStrokeSize] = useState<StrokeSize>('md');
+  const [isPinned, setIsPinned] = useState(true);
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
@@ -46,17 +83,21 @@ export default function ScreenshotPreview() {
   const [isDrawing, setIsDrawing] = useState(false);
   const [isOcrRunning, setIsOcrRunning] = useState(false);
   const [undoStack, setUndoStack] = useState<string[]>([]);
+  const [redoStack, setRedoStack] = useState<string[]>([]);
 
   const [canvasSize, setCanvasSize] = useState({ width: 1, height: 1 });
 
-  const [cropStart, setCropStart] = useState<{ x: number, y: number } | null>(null);
-  const [cropEnd, setCropEnd] = useState<{ x: number, y: number } | null>(null);
+  const [cropStart, setCropStart] = useState<{ x: number; y: number } | null>(null);
+  const [cropEnd, setCropEnd] = useState<{ x: number; y: number } | null>(null);
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'info' | 'error' } | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const lastPos = useRef({ x: 0, y: 0 });
+  const shapeStartRef = useRef({ x: 0, y: 0 });
+  const shapeCurrentRef = useRef({ x: 0, y: 0 });
+  const shapeSnapshotRef = useRef<HTMLCanvasElement | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isMountedRef = useRef(true);
   const dataUrlRef = useRef(dataUrl);
@@ -94,7 +135,6 @@ export default function ScreenshotPreview() {
     const unsubScreenshot = window.electronAPI?.onScreenshotData?.((data) => {
       setDataUrl(data);
     });
-    window.electronAPI?.requestScreenshotData?.();
     return () => {
       unsubScreenshot?.();
     };
@@ -153,64 +193,166 @@ export default function ScreenshotPreview() {
 
     return {
       x: Math.max(0, Math.min((point.clientX - rect.left) * scaleX, canvas.width)),
-      y: Math.max(0, Math.min((point.clientY - rect.top) * scaleY, canvas.height))
+      y: Math.max(0, Math.min((point.clientY - rect.top) * scaleY, canvas.height)),
     };
   }, []);
 
+  const selectDrawTool = (tool: DrawTool) => {
+    setMode('draw');
+    setDrawTool(tool);
+    setIsEraser(tool === 'eraser');
+  };
+
+  const restoreCanvasFromDataUrl = useCallback((snapshotUrl: string | null) => {
+    const ctx = canvasRef.current?.getContext('2d');
+    if (!ctx || !canvasRef.current) return;
+    ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+    if (snapshotUrl) {
+      const expectedDataUrl = dataUrlRef.current;
+      const img = new Image();
+      img.onload = () => {
+        if (!isMountedRef.current || dataUrlRef.current !== expectedDataUrl || !canvasRef.current) return;
+        ctx.drawImage(img, 0, 0);
+      };
+      img.src = snapshotUrl;
+    }
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    if (undoStack.length === 0) return;
+    const currentTop = undoStack[undoStack.length - 1];
+    const newStack = undoStack.slice(0, -1);
+    setUndoStack(newStack);
+    setRedoStack((prev) => [...prev, currentTop].slice(-50));
+    restoreCanvasFromDataUrl(newStack.length > 0 ? newStack[newStack.length - 1] : null);
+  }, [undoStack, restoreCanvasFromDataUrl]);
+
+  const handleRedo = useCallback(() => {
+    if (redoStack.length === 0) return;
+    const nextSnapshot = redoStack[redoStack.length - 1];
+    setRedoStack((prev) => prev.slice(0, -1));
+    setUndoStack((prev) => [...prev, nextSnapshot].slice(-50));
+    restoreCanvasFromDataUrl(nextSnapshot);
+  }, [redoStack, restoreCanvasFromDataUrl]);
+
   const startInteraction = (e: React.MouseEvent | React.TouchEvent) => {
-    // If middle click or left click in 'none' mode, we might want to pan
-    if ('button' in e && (e.button === 1 || (e.button === 0 && mode === 'none'))) {
+    const isTouch = 'touches' in e;
+    // If middle click or primary/touch input in 'none' mode, pan when zoomed in
+    if ((!isTouch && e.button === 1) || ((isTouch || e.button === 0) && mode === 'none')) {
       if (scale > 1) {
-        setIsPanning(true);
-        lastPos.current = { x: e.clientX, y: e.clientY };
+        const point = getClientPoint(e);
+        if (point) {
+          setIsPanning(true);
+          lastPos.current = { x: point.clientX, y: point.clientY };
+        }
       }
       return;
     }
 
-    if ('button' in e && e.button !== 0) return; // Ignore other buttons for drawing/cropping
+    if (!isTouch && e.button !== 0) return;
 
     setIsDrawing(true);
     const coords = getCoords(e);
     if (mode === 'draw') {
       lastPos.current = coords;
+      shapeStartRef.current = coords;
+      shapeCurrentRef.current = coords;
+      if (drawTool === 'arrow' || drawTool === 'rect' || drawTool === 'blur') {
+        const canvas = canvasRef.current;
+        if (canvas) {
+          const snap = document.createElement('canvas');
+          snap.width = canvas.width;
+          snap.height = canvas.height;
+          const sCtx = snap.getContext('2d');
+          sCtx?.drawImage(canvas, 0, 0);
+          shapeSnapshotRef.current = snap;
+        }
+      } else {
+        shapeSnapshotRef.current = null;
+      }
     } else if (mode === 'crop' || mode === 'ocr') {
       setCropStart(coords);
       setCropEnd(coords);
     }
   };
 
-  const processInteraction = useCallback((e: PointerInputEvent) => {
-    if (isPanning) {
-      const point = getClientPoint(e);
-      if (!point) return;
-      const dx = point.clientX - lastPos.current.x;
-      const dy = point.clientY - lastPos.current.y;
-      setPan(p => ({ x: p.x + dx, y: p.y + dy }));
-      lastPos.current = { x: point.clientX, y: point.clientY };
-      return;
-    }
+  const processInteraction = useCallback(
+    (e: PointerInputEvent) => {
+      if (isPanning) {
+        const point = getClientPoint(e);
+        if (!point) return;
+        const dx = point.clientX - lastPos.current.x;
+        const dy = point.clientY - lastPos.current.y;
+        setPan((p) => ({ x: p.x + dx, y: p.y + dy }));
+        lastPos.current = { x: point.clientX, y: point.clientY };
+        return;
+      }
 
-    if (!isDrawing) return;
-    const currentPos = getCoords(e);
+      if (!isDrawing) return;
+      const currentPos = getCoords(e);
 
-    if (mode === 'draw') {
-      const ctx = canvasRef.current?.getContext('2d');
-      if (!ctx || !canvasRef.current) return;
+      if (mode === 'draw') {
+        const ctx = canvasRef.current?.getContext('2d');
+        const canvas = canvasRef.current;
+        if (!ctx || !canvas) return;
 
-      ctx.beginPath();
-      ctx.globalCompositeOperation = isEraser ? 'destination-out' : 'source-over';
-      ctx.moveTo(lastPos.current.x, lastPos.current.y);
-      ctx.lineTo(currentPos.x, currentPos.y);
-      ctx.strokeStyle = isEraser ? 'rgba(0,0,0,1)' : color;
-      ctx.lineWidth = isEraser ? Math.max(15, 15 * (canvasRef.current.width / 800)) : Math.max(4, 4 * (canvasRef.current.width / 800));
-      ctx.stroke();
-      ctx.globalCompositeOperation = 'source-over'; // reset
+        const baseScale = Math.max(1, canvas.width / 800);
+        const mult = STROKE_MULTIPLIER[strokeSize];
 
-      lastPos.current = currentPos;
-    } else if (mode === 'crop' || mode === 'ocr') {
-      setCropEnd(currentPos);
-    }
-  }, [isPanning, isDrawing, mode, isEraser, color, getCoords]);
+        if (drawTool === 'pen' || drawTool === 'eraser' || isEraser) {
+          const erasing = drawTool === 'eraser' || isEraser;
+          ctx.beginPath();
+          ctx.globalCompositeOperation = erasing ? 'destination-out' : 'source-over';
+          ctx.moveTo(lastPos.current.x, lastPos.current.y);
+          ctx.lineTo(currentPos.x, currentPos.y);
+          ctx.strokeStyle = erasing ? 'rgba(0,0,0,1)' : color;
+          ctx.lineWidth = Math.max(erasing ? 12 : 3, (erasing ? 15 : 4) * baseScale * mult);
+          ctx.stroke();
+          ctx.globalCompositeOperation = 'source-over';
+          lastPos.current = currentPos;
+          return;
+        }
+
+        shapeCurrentRef.current = currentPos;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (shapeSnapshotRef.current) {
+          ctx.drawImage(shapeSnapshotRef.current, 0, 0);
+        }
+
+        const sx = shapeStartRef.current.x;
+        const sy = shapeStartRef.current.y;
+        let ex = currentPos.x;
+        let ey = currentPos.y;
+        if ('shiftKey' in e && e.shiftKey && drawTool === 'rect') {
+          const side = Math.max(Math.abs(ex - sx), Math.abs(ey - sy));
+          ex = sx + Math.sign(ex - sx || 1) * side;
+          ey = sy + Math.sign(ey - sy || 1) * side;
+        }
+
+        const lineW = Math.max(3, 4 * baseScale * mult);
+
+        if (drawTool === 'arrow') {
+          drawArrow(ctx, sx, sy, ex, ey, lineW, color);
+        } else if (drawTool === 'rect') {
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = lineW;
+          ctx.strokeRect(Math.min(sx, ex), Math.min(sy, ey), Math.abs(ex - sx), Math.abs(ey - sy));
+          ctx.restore();
+        } else if (drawTool === 'blur') {
+          ctx.save();
+          ctx.setLineDash([6, 4]);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(Math.min(sx, ex), Math.min(sy, ey), Math.abs(ex - sx), Math.abs(ey - sy));
+          ctx.restore();
+        }
+      } else if (mode === 'crop' || mode === 'ocr') {
+        setCropEnd(currentPos);
+      }
+    },
+    [isPanning, isDrawing, mode, drawTool, strokeSize, isEraser, color, getCoords]
+  );
 
   const stopInteraction = useCallback(() => {
     if (isPanning) {
@@ -218,10 +360,47 @@ export default function ScreenshotPreview() {
       return;
     }
     if (isDrawing && mode === 'draw' && canvasRef.current) {
-      setUndoStack(prev => [...prev, canvasRef.current!.toDataURL('image/png')].slice(-50));
+      if (drawTool === 'blur') {
+        const canvas = canvasRef.current;
+        const ctx = canvas.getContext('2d');
+        const sx = shapeStartRef.current.x;
+        const sy = shapeStartRef.current.y;
+        const ex = shapeCurrentRef.current.x;
+        const ey = shapeCurrentRef.current.y;
+        const rx = Math.min(sx, ex);
+        const ry = Math.min(sy, ey);
+        const rw = Math.abs(ex - sx);
+        const rh = Math.abs(ey - sy);
+
+        if (ctx) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          if (shapeSnapshotRef.current) {
+            ctx.drawImage(shapeSnapshotRef.current, 0, 0);
+          }
+          if (rw >= 4 && rh >= 4) {
+            const composite = document.createElement('canvas');
+            composite.width = canvas.width;
+            composite.height = canvas.height;
+            const cCtx = composite.getContext('2d');
+            if (cCtx) {
+              if (imgRef.current && imgRef.current.naturalWidth > 0) {
+                cCtx.drawImage(imgRef.current, 0, 0, canvas.width, canvas.height);
+              }
+              if (shapeSnapshotRef.current) {
+                cCtx.drawImage(shapeSnapshotRef.current, 0, 0);
+              }
+              const blockSize = Math.max(8, Math.round(12 * STROKE_MULTIPLIER[strokeSize]));
+              applyMosaicBlur(ctx, composite, rx, ry, rw, rh, blockSize);
+            }
+          }
+        }
+      }
+      shapeSnapshotRef.current = null;
+      setUndoStack((prev) => [...prev, canvasRef.current!.toDataURL('image/png')].slice(-50));
+      setRedoStack([]);
     }
     setIsDrawing(false);
-  }, [isPanning, isDrawing, mode]);
+  }, [isPanning, isDrawing, mode, drawTool, strokeSize]);
 
   const getMergedDataUrl = useCallback(() => {
     if (!dataUrl || !canvasRef.current) return dataUrl;
@@ -271,21 +450,51 @@ export default function ScreenshotPreview() {
       showToast(t(language as Lang, 'screenshotCopied'), 'success');
     } catch (err) {
       console.error(err);
+      showToast(language === 'ru' ? 'Не удалось скопировать скриншот' : 'Failed to copy screenshot', 'error');
     }
   }, [getMergedDataUrl, language, showToast]);
 
   const saveScreenshot = useCallback(() => {
     const merged = getMergedDataUrl();
     if (!merged) return;
+    const filename = `TesseraDesk_Screenshot_${Date.now()}.png`;
+    if (window.electronAPI?.saveImageFile) {
+      void window.electronAPI.saveImageFile(merged, filename, 'png').then((res) => {
+        if (res.saved) {
+          showToast(t(language as Lang, 'screenshotSaved'), 'success');
+        }
+      });
+      return;
+    }
     const a = document.createElement('a');
     a.href = merged;
-    a.download = `FlowDesk_Screenshot_${Date.now()}.png`;
+    a.download = filename;
     a.click();
     showToast(t(language as Lang, 'screenshotSaved'), 'success');
   }, [getMergedDataUrl, language, showToast]);
 
   const closeWindow = useCallback(() => {
     window.electronAPI?.closePreviewWindow?.();
+  }, []);
+
+  const openInEditor = useCallback(() => {
+    const merged = getMergedDataUrl();
+    if (!merged) return;
+    window.electronAPI?.openPaintWithImage?.(merged);
+    window.electronAPI?.closePreviewWindow?.();
+  }, [getMergedDataUrl]);
+
+  const togglePin = useCallback(() => {
+    setIsPinned((prev) => {
+      const next = !prev;
+      window.electronAPI?.setAlwaysOnTop?.(next);
+      return next;
+    });
+  }, []);
+
+  const resetZoom = useCallback(() => {
+    setScale(1);
+    setPan({ x: 0, y: 0 });
   }, []);
 
   useEffect(() => {
@@ -327,30 +536,26 @@ export default function ScreenshotPreview() {
         return;
       }
 
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        ((e.shiftKey && (e.code === 'KeyZ' || e.key.toLowerCase() === 'z' || e.key === 'я')) ||
+          e.code === 'KeyY' ||
+          e.key.toLowerCase() === 'y' ||
+          e.key === 'н')
+      ) {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
+
       if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyZ' || e.key === 'z' || e.key === 'я')) {
         e.preventDefault();
-        if (undoStack.length === 0) return;
-        const newStack = undoStack.slice(0, -1);
-        setUndoStack(newStack);
-
-        const ctx = canvasRef.current?.getContext('2d');
-        if (ctx && canvasRef.current) {
-          ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-          if (newStack.length > 0) {
-            const expectedDataUrl = dataUrlRef.current;
-            const img = new Image();
-            img.onload = () => {
-              if (!isMountedRef.current || dataUrlRef.current !== expectedDataUrl || !canvasRef.current) return;
-              ctx.drawImage(img, 0, 0);
-            };
-            img.src = newStack[newStack.length - 1];
-          }
-        }
+        handleUndo();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mode, cropStart, cropEnd, undoStack, closeWindow, copyScreenshot, saveScreenshot]);
+  }, [mode, cropStart, cropEnd, closeWindow, copyScreenshot, saveScreenshot, handleUndo, handleRedo]);
 
   // Listen to global mouse events to support dragging outside the canvas
   useEffect(() => {
@@ -420,10 +625,12 @@ export default function ScreenshotPreview() {
         const newDataUrl = cropCanvas.toDataURL('image/png');
         setDataUrl(newDataUrl);
 
-        // Reset crop state and annotation undo history (pre-crop coordinates are invalid after crop)
         setUndoStack([]);
+        setRedoStack([]);
         setCropStart(null);
         setCropEnd(null);
+        setScale(1);
+        setPan({ x: 0, y: 0 });
         setMode('draw');
       }
     };
@@ -439,8 +646,9 @@ export default function ScreenshotPreview() {
   const clearCanvas = () => {
     const ctx = canvasRef.current?.getContext('2d');
     if (ctx && canvasRef.current) {
-      setUndoStack(prev => [...prev, canvasRef.current!.toDataURL('image/png')].slice(-50));
       ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+      setUndoStack((prev) => [...prev, canvasRef.current!.toDataURL('image/png')].slice(-50));
+      setRedoStack([]);
     }
   };
 
@@ -451,7 +659,6 @@ export default function ScreenshotPreview() {
 
     setIsOcrRunning(true);
     try {
-      // If we have an OCR crop area, crop the image before OCR
       if (mode === 'ocr' && cropStart && cropEnd && canvasRef.current) {
         const { x, y, w, h } = getCropBounds(cropStart, cropEnd, canvasRef.current);
         if (w >= 10 && h >= 10) {
@@ -474,8 +681,6 @@ export default function ScreenshotPreview() {
 
       const result = await Tesseract.recognize(mergedData, 'eng+rus+ukr');
 
-      // Clean up text: keep only letters, numbers, punctuation, spaces, and newlines.
-      // This removes emojis and weird symbols.
       const cleanedText = result.data.text
         .replace(/[^\p{L}\p{N}\p{P}\p{Z}\n]/gu, '')
         .replace(/\n{3,}/g, '\n\n')
@@ -510,7 +715,7 @@ export default function ScreenshotPreview() {
         window.electronAPI.showScreenshotMenu(merged, {
           saveAs: t(language as Lang, 'saveAs'),
           copy: t(language as Lang, 'copy'),
-          openPaint: t(language as Lang, 'openPaint')
+          openPaint: t(language as Lang, 'openPaint'),
         });
       }
     }
@@ -520,21 +725,34 @@ export default function ScreenshotPreview() {
     window.electronAPI?.windowMinimize?.();
   };
 
-  const cropRect = cropStart && cropEnd ? {
-    left: Math.min(cropStart.x, cropEnd.x),
-    top: Math.min(cropStart.y, cropEnd.y),
-    width: Math.abs(cropEnd.x - cropStart.x),
-    height: Math.abs(cropEnd.y - cropStart.y),
-  } : null;
+  const cropRect =
+    cropStart && cropEnd
+      ? {
+          left: Math.min(cropStart.x, cropEnd.x),
+          top: Math.min(cropStart.y, cropEnd.y),
+          width: Math.abs(cropEnd.x - cropStart.x),
+          height: Math.abs(cropEnd.y - cropStart.y),
+        }
+      : null;
 
   return (
     <div className="app-container" style={{ display: 'flex', flexDirection: 'column' }}>
       <div className="titlebar-drag-region">
         <div className="titlebar-controls" style={{ marginLeft: 'auto' }}>
+          <button
+            className="win-btn"
+            onClick={togglePin}
+            title={isPinned ? t(language as Lang, 'spUnpinWindow') : t(language as Lang, 'spPinWindow')}
+            aria-label={isPinned ? t(language as Lang, 'spUnpinWindow') : t(language as Lang, 'spPinWindow')}
+            aria-pressed={isPinned}
+            style={{ color: isPinned ? 'var(--accent)' : 'inherit' }}
+          >
+            {isPinned ? <Pin size={14} /> : <PinOff size={14} />}
+          </button>
           {dataUrl && (
             <button
               className="win-btn"
-              onClick={() => setShowToolbar(prev => !prev)}
+              onClick={() => setShowToolbar((prev) => !prev)}
               title={showToolbar ? t(language as Lang, 'spHideToolbar') : t(language as Lang, 'spShowToolbar')}
               aria-label={showToolbar ? t(language as Lang, 'spHideToolbar') : t(language as Lang, 'spShowToolbar')}
               aria-pressed={showToolbar}
@@ -562,51 +780,95 @@ export default function ScreenshotPreview() {
       </div>
       <div
         ref={viewportRef}
-        style={{ flex: 1, padding: showToolbar ? '30px 20px 76px 20px' : '30px 20px 20px 20px', display: 'flex', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}
+        style={{
+          flex: 1,
+          padding: showToolbar ? '30px 20px 84px 20px' : '30px 20px 20px 20px',
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          overflow: 'hidden',
+        }}
         onContextMenu={handleContextMenu}
         title={t(language as Lang, 'screenshotPreviewHint')}
       >
         {dataUrl ? (
-          <div style={{ position: 'relative', display: 'flex', justifyContent: 'center', alignItems: 'center', aspectRatio: canvasSize.width > 1 && canvasSize.height > 1 ? `${canvasSize.width} / ${canvasSize.height}` : undefined, maxWidth: '100%', maxHeight: '100%', boxShadow: '0 5px 15px rgba(0,0,0,0.5)', borderRadius: '8px', overflow: 'hidden', transform: `translate(${pan.x}px, ${pan.y}px) scale(${scale})`, transformOrigin: 'center', transition: isPanning || isDrawing ? 'none' : 'transform 0.1s' }}>
-            <img ref={imgRef} src={dataUrl} style={{ display: 'block', width: '100%', height: '100%' }} alt={t(language as Lang, 'screenshot')} draggable={false} />
+          <div
+            style={{
+              position: 'relative',
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
+              aspectRatio: canvasSize.width > 1 && canvasSize.height > 1 ? `${canvasSize.width} / ${canvasSize.height}` : undefined,
+              maxWidth: '100%',
+              maxHeight: '100%',
+              boxShadow: '0 5px 15px rgba(0,0,0,0.5)',
+              borderRadius: '8px',
+              overflow: 'hidden',
+              transform: `translate(${pan.x}px, ${pan.y}px) scale(${scale})`,
+              transformOrigin: 'center',
+              transition: isPanning || isDrawing ? 'none' : 'transform 0.1s',
+            }}
+          >
+            <img
+              ref={imgRef}
+              src={dataUrl}
+              style={{ display: 'block', width: '100%', height: '100%' }}
+              alt={t(language as Lang, 'screenshot')}
+              draggable={false}
+            />
             <canvas
               ref={canvasRef}
-              style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', cursor: mode === 'none' ? (scale > 1 ? 'grab' : 'default') : 'crosshair', touchAction: 'none' }}
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: '100%',
+                height: '100%',
+                cursor: mode === 'none' ? (scale > 1 ? 'grab' : 'default') : 'crosshair',
+                touchAction: 'none',
+              }}
               onMouseDown={startInteraction}
               onTouchStart={startInteraction}
             />
 
             {/* Crop/OCR Overlay */}
             {(mode === 'crop' || mode === 'ocr') && cropRect && (
-              <div style={{
-                position: 'absolute',
-                left: 0, top: 0, right: 0, bottom: 0,
-                pointerEvents: 'none'
-              }}>
-                {/* CSS pixels conversion: we need to scale canvas pixels back to CSS pixels */}
-                <div style={{
+              <div
+                style={{
                   position: 'absolute',
-                  border: mode === 'ocr' ? '2px dashed var(--status-warning)' : '2px dashed var(--accent)',
-                  backgroundColor: mode === 'ocr' ? 'var(--status-warning-bg)' : 'rgba(0,0,0,0.2)',
-                  boxShadow: '0 0 0 9999px rgba(0,0,0,0.5)',
-                  // We must scale back based on canvas actual vs displayed size
-                  left: `calc(${cropRect.left} / ${canvasSize.width} * 100%)`,
-                  top: `calc(${cropRect.top} / ${canvasSize.height} * 100%)`,
-                  width: `calc(${cropRect.width} / ${canvasSize.width} * 100%)`,
-                  height: `calc(${cropRect.height} / ${canvasSize.height} * 100%)`,
-                }}>
-                  <div style={{
+                  left: 0,
+                  top: 0,
+                  right: 0,
+                  bottom: 0,
+                  pointerEvents: 'none',
+                }}
+              >
+                <div
+                  style={{
                     position: 'absolute',
-                    bottom: '6px',
-                    right: '6px',
-                    background: 'rgba(0,0,0,0.75)',
-                    color: '#ffffff',
-                    padding: '2px 6px',
-                    borderRadius: '4px',
-                    fontSize: '12px',
-                    whiteSpace: 'nowrap',
-                    pointerEvents: 'none'
-                  }}>
+                    border: mode === 'ocr' ? '2px dashed var(--status-warning)' : '2px dashed var(--accent)',
+                    backgroundColor: mode === 'ocr' ? 'var(--status-warning-bg)' : 'rgba(0,0,0,0.2)',
+                    boxShadow: '0 0 0 9999px rgba(0,0,0,0.5)',
+                    left: `calc(${cropRect.left} / ${canvasSize.width} * 100%)`,
+                    top: `calc(${cropRect.top} / ${canvasSize.height} * 100%)`,
+                    width: `calc(${cropRect.width} / ${canvasSize.width} * 100%)`,
+                    height: `calc(${cropRect.height} / ${canvasSize.height} * 100%)`,
+                  }}
+                >
+                  <div
+                    style={{
+                      position: 'absolute',
+                      bottom: '6px',
+                      right: '6px',
+                      background: 'rgba(0,0,0,0.75)',
+                      color: '#ffffff',
+                      padding: '2px 6px',
+                      borderRadius: '4px',
+                      fontSize: '12px',
+                      whiteSpace: 'nowrap',
+                      pointerEvents: 'none',
+                    }}
+                  >
                     {Math.round(cropRect.width)} x {Math.round(cropRect.height)}
                   </div>
                 </div>
@@ -640,7 +902,7 @@ export default function ScreenshotPreview() {
             whiteSpace: 'nowrap',
             display: 'flex',
             alignItems: 'center',
-            gap: '6px'
+            gap: '6px',
           }}
         >
           <span
@@ -649,7 +911,7 @@ export default function ScreenshotPreview() {
               height: '7px',
               borderRadius: '50%',
               background: toast.tone === 'error' ? 'var(--status-danger)' : toast.tone === 'success' ? 'var(--status-success)' : 'var(--accent)',
-              flexShrink: 0
+              flexShrink: 0,
             }}
           />
           {toast.message}
@@ -661,14 +923,14 @@ export default function ScreenshotPreview() {
           aria-hidden={!showToolbar}
           style={{
             position: 'absolute',
-            bottom: showToolbar ? '12px' : '-120px',
+            bottom: showToolbar ? '12px' : '-140px',
             left: '50%',
             transform: 'translateX(-50%)',
             display: 'flex',
             flexWrap: 'wrap',
             justifyContent: 'center',
-            gap: '4px',
-            maxWidth: 'calc(100% - 24px)',
+            gap: '3px',
+            maxWidth: 'calc(100% - 20px)',
             background: 'var(--bg-card)',
             padding: '6px 10px',
             borderRadius: '16px',
@@ -678,190 +940,342 @@ export default function ScreenshotPreview() {
             visibility: showToolbar ? 'visible' : 'hidden',
             pointerEvents: showToolbar ? 'auto' : 'none',
             transition: 'bottom 0.3s, visibility 0.3s',
-            alignItems: 'center'
+            alignItems: 'center',
           }}
         >
-            {mode === 'draw' || mode === 'none' ? (
-              <>
-                <div style={{ display: 'flex', gap: '4px', borderRight: '1px solid var(--glass-border)', paddingRight: '8px', marginRight: '2px', alignItems: 'center' }}>
-                  {['#ff3333', '#33ff33', '#3388ff', '#ffff33', '#ffffff'].map(c => (
-                    <button
-                      key={c}
-                      onClick={() => { setMode('draw'); setColor(c); setIsEraser(false); }}
-                      style={{
-                        width: '18px',
-                        height: '18px',
-                        borderRadius: '50%',
-                        background: c,
-                        border: mode === 'draw' && !isEraser && color === c ? '2px solid var(--accent)' : '2px solid transparent',
-                        outline: mode === 'draw' && !isEraser && color === c ? '1px solid var(--text-main)' : 'none',
-                        cursor: 'pointer',
-                        transition: 'border 0.2s'
-                      }}
-                      title={t(language as Lang, 'spMarkerColor')}
-                      aria-label={t(language as Lang, 'spMarkerColor')}
-                    />
-                  ))}
-                </div>
+          {mode === 'draw' || mode === 'none' ? (
+            <>
+              <div
+                style={{
+                  display: 'flex',
+                  gap: '4px',
+                  borderRight: '1px solid var(--glass-border)',
+                  paddingRight: '7px',
+                  marginRight: '2px',
+                  alignItems: 'center',
+                }}
+              >
+                {['#ff3333', '#33ff33', '#3388ff', '#ffff33', '#ffffff'].map((c) => (
+                  <button
+                    key={c}
+                    onClick={() => {
+                      setMode('draw');
+                      if (drawTool === 'eraser' || drawTool === 'blur') {
+                        setDrawTool('pen');
+                      }
+                      setColor(c);
+                      setIsEraser(false);
+                    }}
+                    style={{
+                      width: '17px',
+                      height: '17px',
+                      borderRadius: '50%',
+                      background: c,
+                      border: mode === 'draw' && !isEraser && drawTool !== 'blur' && color === c ? '2px solid var(--accent)' : '2px solid transparent',
+                      outline: mode === 'draw' && !isEraser && drawTool !== 'blur' && color === c ? '1px solid var(--text-main)' : 'none',
+                      cursor: 'pointer',
+                      transition: 'border 0.2s',
+                    }}
+                    title={t(language as Lang, 'spMarkerColor')}
+                    aria-label={t(language as Lang, 'spMarkerColor')}
+                  />
+                ))}
+              </div>
+              <button
+                className="win-btn"
+                onClick={() => selectDrawTool('pen')}
+                title={t(language as Lang, 'spPen')}
+                aria-label={t(language as Lang, 'spPen')}
+                aria-pressed={mode === 'draw' && drawTool === 'pen'}
+                style={{
+                  padding: '4px 6px',
+                  borderRadius: '8px',
+                  color: mode === 'draw' && drawTool === 'pen' ? 'var(--on-accent)' : 'var(--text-main)',
+                  background: mode === 'draw' && drawTool === 'pen' ? 'var(--accent)' : 'transparent',
+                }}
+              >
+                <Pencil size={14} />
+              </button>
+              <button
+                className="win-btn"
+                onClick={() => selectDrawTool('arrow')}
+                title={t(language as Lang, 'spArrow')}
+                aria-label={t(language as Lang, 'spArrow')}
+                aria-pressed={mode === 'draw' && drawTool === 'arrow'}
+                style={{
+                  padding: '4px 6px',
+                  borderRadius: '8px',
+                  color: mode === 'draw' && drawTool === 'arrow' ? 'var(--on-accent)' : 'var(--text-main)',
+                  background: mode === 'draw' && drawTool === 'arrow' ? 'var(--accent)' : 'transparent',
+                }}
+              >
+                <ArrowUpRight size={14} />
+              </button>
+              <button
+                className="win-btn"
+                onClick={() => selectDrawTool('rect')}
+                title={t(language as Lang, 'spRect')}
+                aria-label={t(language as Lang, 'spRect')}
+                aria-pressed={mode === 'draw' && drawTool === 'rect'}
+                style={{
+                  padding: '4px 6px',
+                  borderRadius: '8px',
+                  color: mode === 'draw' && drawTool === 'rect' ? 'var(--on-accent)' : 'var(--text-main)',
+                  background: mode === 'draw' && drawTool === 'rect' ? 'var(--accent)' : 'transparent',
+                }}
+              >
+                <Square size={14} />
+              </button>
+              <button
+                className="win-btn"
+                onClick={() => selectDrawTool('blur')}
+                title={t(language as Lang, 'spBlur')}
+                aria-label={t(language as Lang, 'spBlur')}
+                aria-pressed={mode === 'draw' && drawTool === 'blur'}
+                style={{
+                  padding: '4px 6px',
+                  borderRadius: '8px',
+                  color: mode === 'draw' && drawTool === 'blur' ? 'var(--on-accent)' : 'var(--text-main)',
+                  background: mode === 'draw' && drawTool === 'blur' ? 'var(--accent)' : 'transparent',
+                }}
+              >
+                <Grid3x3 size={14} />
+              </button>
+              <button
+                className="win-btn"
+                onClick={() => selectDrawTool('eraser')}
+                title={t(language as Lang, 'spEraser')}
+                aria-label={t(language as Lang, 'spEraser')}
+                aria-pressed={mode === 'draw' && isEraser}
+                style={{
+                  padding: '4px 6px',
+                  borderRadius: '8px',
+                  color: mode === 'draw' && isEraser ? 'var(--on-accent)' : 'var(--text-main)',
+                  background: mode === 'draw' && isEraser ? 'var(--accent)' : 'transparent',
+                }}
+              >
+                <Eraser size={14} />
+              </button>
+              <div style={{ display: 'flex', gap: '2px', marginLeft: '2px', alignItems: 'center' }}>
+                {(['sm', 'md', 'lg'] as StrokeSize[]).map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    className="win-btn"
+                    data-testid={`brush-size-${sz}`}
+                    onClick={() => setStrokeSize(sz)}
+                    title={`${t(language as Lang, 'spBrushSize')} (${sz.toUpperCase()})`}
+                    aria-label={`${t(language as Lang, 'spBrushSize')} ${sz.toUpperCase()}`}
+                    aria-pressed={strokeSize === sz}
+                    style={{
+                      padding: '2px 5px',
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      borderRadius: '6px',
+                      color: strokeSize === sz ? 'var(--on-accent)' : 'var(--text-muted)',
+                      background: strokeSize === sz ? 'var(--accent)' : 'transparent',
+                    }}
+                  >
+                    {sz === 'sm' ? 'S' : sz === 'md' ? 'M' : 'L'}
+                  </button>
+                ))}
+              </div>
+              <button
+                className="win-btn"
+                onClick={handleUndo}
+                disabled={undoStack.length === 0}
+                title={t(language as Lang, 'spUndo')}
+                aria-label={t(language as Lang, 'spUndo')}
+                style={{ padding: '4px 6px', borderRadius: '8px', color: 'var(--text-main)', opacity: undoStack.length === 0 ? 0.35 : 1 }}
+              >
+                <Undo2 size={14} />
+              </button>
+              <button
+                className="win-btn"
+                onClick={handleRedo}
+                disabled={redoStack.length === 0}
+                title={t(language as Lang, 'spRedo')}
+                aria-label={t(language as Lang, 'spRedo')}
+                style={{ padding: '4px 6px', borderRadius: '8px', color: 'var(--text-main)', opacity: redoStack.length === 0 ? 0.35 : 1 }}
+              >
+                <Redo2 size={14} />
+              </button>
+              <button
+                className="win-btn"
+                onClick={clearCanvas}
+                title={t(language as Lang, 'spClearDrawings')}
+                aria-label={t(language as Lang, 'spClearDrawings')}
+                style={{ padding: '4px 6px', borderRadius: '8px', color: 'var(--text-main)' }}
+              >
+                <Trash2 size={14} />
+              </button>
+              <button
+                className="win-btn"
+                onClick={() => setMode('none')}
+                title={t(language as Lang, 'spCursorPan')}
+                aria-label={t(language as Lang, 'spCursorPan')}
+                aria-pressed={mode === 'none'}
+                style={{
+                  padding: '4px 6px',
+                  borderRadius: '8px',
+                  color: mode === 'none' ? 'var(--on-accent)' : 'var(--text-main)',
+                  background: mode === 'none' ? 'var(--accent)' : 'transparent',
+                }}
+              >
+                <MousePointer2 size={14} />
+              </button>
+              <div style={{ width: '1px', height: '16px', background: 'var(--glass-border)', margin: '0 2px' }} />
+              <button
+                className="win-btn"
+                onClick={() => setMode('crop')}
+                title={t(language as Lang, 'spCrop')}
+                aria-label={t(language as Lang, 'spCrop')}
+                aria-pressed={(mode as string) === 'crop'}
+                style={{
+                  padding: '4px 6px',
+                  borderRadius: '8px',
+                  color: (mode as string) === 'crop' ? 'var(--on-accent)' : 'var(--text-main)',
+                  background: (mode as string) === 'crop' ? 'var(--accent)' : 'transparent',
+                }}
+              >
+                <Crop size={14} />
+              </button>
+              <button
+                className="win-btn"
+                onClick={() => setMode('ocr')}
+                disabled={isOcrRunning}
+                title={t(language as Lang, 'spOcr')}
+                aria-label={t(language as Lang, 'spOcr')}
+                aria-pressed={(mode as string) === 'ocr'}
+                style={{
+                  padding: '4px 6px',
+                  borderRadius: '8px',
+                  color: (mode as string) === 'ocr' ? 'var(--on-accent)' : 'var(--text-main)',
+                  background: (mode as string) === 'ocr' ? 'var(--accent)' : 'transparent',
+                  opacity: isOcrRunning ? 0.5 : 1,
+                  pointerEvents: isOcrRunning ? 'none' : 'auto',
+                }}
+              >
+                {isOcrRunning ? <Loader2 size={14} className="spinner" /> : <Type size={14} />}
+              </button>
+              <div style={{ width: '1px', height: '16px', background: 'var(--glass-border)', margin: '0 2px' }} />
+              <button
+                className="win-btn"
+                onClick={() => {
+                  const newScale = Math.max(0.2, scale - 0.2);
+                  setScale(newScale);
+                  if (newScale <= 1) {
+                    setPan({ x: 0, y: 0 });
+                  }
+                }}
+                style={{ padding: '4px 6px', borderRadius: '8px', color: 'var(--text-main)' }}
+                title={t(language as Lang, 'spZoomOut')}
+                aria-label={t(language as Lang, 'spZoomOut')}
+              >
+                <ZoomOut size={14} />
+              </button>
+              <button
+                type="button"
+                className="win-btn"
+                onClick={resetZoom}
+                title={t(language as Lang, 'spResetZoom')}
+                aria-label={t(language as Lang, 'spResetZoom')}
+                style={{
+                  padding: '2px 5px',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  borderRadius: '6px',
+                  color: 'var(--text-muted)',
+                  minWidth: '38px',
+                }}
+              >
+                {Math.round(scale * 100)}%
+              </button>
+              <button
+                className="win-btn"
+                onClick={() => setScale((s) => Math.min(5, s + 0.2))}
+                style={{ padding: '4px 6px', borderRadius: '8px', color: 'var(--text-main)' }}
+                title={t(language as Lang, 'spZoomIn')}
+                aria-label={t(language as Lang, 'spZoomIn')}
+              >
+                <ZoomIn size={14} />
+              </button>
+              <div style={{ width: '1px', height: '16px', background: 'var(--glass-border)', margin: '0 2px' }} />
+              <button
+                className="win-btn"
+                onClick={() => {
+                  void copyScreenshot();
+                }}
+                style={{ padding: '4px 6px', borderRadius: '8px', color: 'var(--text-main)' }}
+                title={`${t(language as Lang, 'copy')} (Ctrl+C)`}
+                aria-label={t(language as Lang, 'copy')}
+              >
+                <Copy size={14} />
+              </button>
+              <button
+                className="win-btn"
+                onClick={saveScreenshot}
+                style={{ padding: '4px 6px', borderRadius: '8px', color: 'var(--text-main)' }}
+                title={`${t(language as Lang, 'save')} (Ctrl+S)`}
+                aria-label={t(language as Lang, 'save')}
+              >
+                <Download size={14} />
+              </button>
+              <button
+                className="win-btn"
+                onClick={openInEditor}
+                style={{ padding: '4px 6px', borderRadius: '8px', color: 'var(--text-main)' }}
+                title={t(language as Lang, 'openPaint')}
+                aria-label={t(language as Lang, 'openPaint')}
+              >
+                <Paintbrush size={14} />
+              </button>
+            </>
+          ) : (
+            <>
+              <span style={{ fontSize: '12px', color: 'var(--text-main)', opacity: 0.85, marginRight: '5px' }}>
+                {mode === 'ocr' ? t(language as Lang, 'spSelectTextOcr') : t(language as Lang, 'spSelectRegion')}
+              </span>
+              {mode === 'ocr' && (!cropRect || cropRect.width === 0) && (
                 <button
                   className="win-btn"
-                  onClick={() => { setMode('draw'); setIsEraser(true); }}
-                  title={t(language as Lang, 'spEraser')}
-                  aria-label={t(language as Lang, 'spEraser')}
-                  aria-pressed={mode === 'draw' && isEraser}
-                  style={{
-                    padding: '4px 7px',
-                    borderRadius: '8px',
-                    color: mode === 'draw' && isEraser ? 'var(--on-accent)' : 'var(--text-main)',
-                    background: mode === 'draw' && isEraser ? 'var(--accent)' : 'transparent'
-                  }}
-                >
-                  <Eraser size={15} />
-                </button>
-                <button
-                  className="win-btn"
-                  onClick={clearCanvas}
-                  title={t(language as Lang, 'spClearDrawings')}
-                  aria-label={t(language as Lang, 'spClearDrawings')}
-                  style={{ padding: '4px 7px', borderRadius: '8px', color: 'var(--text-main)' }}
-                >
-                  <Trash2 size={15} />
-                </button>
-                <button
-                  className="win-btn"
-                  onClick={() => setMode('none')}
-                  title={t(language as Lang, 'spCursorPan')}
-                  aria-label={t(language as Lang, 'spCursorPan')}
-                  aria-pressed={mode === 'none'}
-                  style={{
-                    padding: '4px 7px',
-                    borderRadius: '8px',
-                    color: mode === 'none' ? 'var(--on-accent)' : 'var(--text-main)',
-                    background: mode === 'none' ? 'var(--accent)' : 'transparent'
-                  }}
-                >
-                  <MousePointer2 size={15} />
-                </button>
-                <div style={{ width: '1px', height: '16px', background: 'var(--glass-border)', margin: '0 2px' }} />
-                <button
-                  className="win-btn"
-                  onClick={() => setMode('crop')}
-                  title={t(language as Lang, 'spCrop')}
-                  aria-label={t(language as Lang, 'spCrop')}
-                  aria-pressed={(mode as string) === 'crop'}
-                  style={{
-                    padding: '4px 7px',
-                    borderRadius: '8px',
-                    color: (mode as string) === 'crop' ? 'var(--on-accent)' : 'var(--text-main)',
-                    background: (mode as string) === 'crop' ? 'var(--accent)' : 'transparent'
-                  }}
-                >
-                  <Crop size={15} />
-                </button>
-                <button
-                  className="win-btn"
-                  onClick={() => setMode('ocr')}
+                  onClick={runOcr}
                   disabled={isOcrRunning}
-                  title={t(language as Lang, 'spOcr')}
-                  aria-label={t(language as Lang, 'spOcr')}
-                  aria-pressed={(mode as string) === 'ocr'}
+                  title={t(language as Lang, 'spScanFullImage')}
+                  aria-label={t(language as Lang, 'spScanFullImage')}
+                  style={{ padding: '4px 8px', color: 'var(--status-warning)', opacity: isOcrRunning ? 0.5 : 1 }}
+                >
+                  {isOcrRunning ? <Loader2 size={16} className="spinner" /> : <Type size={16} />}
+                  <span style={{ marginLeft: '5px', fontSize: '12px' }}>{t(language as Lang, 'screenshotFullScreen')}</span>
+                </button>
+              )}
+              {(mode !== 'ocr' || (cropRect && cropRect.width > 0)) && (
+                <button
+                  className="win-btn"
+                  onClick={mode === 'ocr' ? runOcr : applyCrop}
+                  disabled={mode === 'ocr' && isOcrRunning}
+                  title={mode === 'ocr' ? t(language as Lang, 'spRecognize') : t(language as Lang, 'spApplyCrop')}
+                  aria-label={mode === 'ocr' ? t(language as Lang, 'spRecognize') : t(language as Lang, 'spApplyCrop')}
                   style={{
-                    padding: '4px 7px',
-                    borderRadius: '8px',
-                    color: (mode as string) === 'ocr' ? 'var(--on-accent)' : 'var(--text-main)',
-                    background: (mode as string) === 'ocr' ? 'var(--accent)' : 'transparent',
-                    opacity: isOcrRunning ? 0.5 : 1,
-                    pointerEvents: isOcrRunning ? 'none' : 'auto'
+                    padding: '4px 8px',
+                    color: mode === 'ocr' ? 'var(--status-warning)' : 'var(--status-success)',
+                    opacity: mode === 'ocr' && isOcrRunning ? 0.5 : 1,
                   }}
                 >
-                  {isOcrRunning ? <Loader2 size={15} className="spinner" /> : <Type size={15} />}
+                  {mode === 'ocr' && isOcrRunning ? <Loader2 size={16} className="spinner" /> : <Check size={16} />}
                 </button>
-                <div style={{ width: '1px', height: '16px', background: 'var(--glass-border)', margin: '0 2px' }} />
-                <button
-                  className="win-btn"
-                  onClick={() => setScale(s => Math.min(5, s + 0.2))}
-                  style={{ padding: '4px 7px', borderRadius: '8px', color: 'var(--text-main)' }}
-                  title={t(language as Lang, 'spZoomIn')}
-                  aria-label={t(language as Lang, 'spZoomIn')}
-                >
-                  <ZoomIn size={15} />
-                </button>
-                <button
-                  className="win-btn"
-                  onClick={() => {
-                    const newScale = Math.max(0.2, scale - 0.2);
-                    setScale(newScale);
-                    if (newScale <= 1) {
-                      setPan({ x: 0, y: 0 });
-                    }
-                  }}
-                  style={{ padding: '4px 7px', borderRadius: '8px', color: 'var(--text-main)' }}
-                  title={t(language as Lang, 'spZoomOut')}
-                  aria-label={t(language as Lang, 'spZoomOut')}
-                >
-                  <ZoomOut size={15} />
-                </button>
-                <div style={{ width: '1px', height: '16px', background: 'var(--glass-border)', margin: '0 2px' }} />
-                <button
-                  className="win-btn"
-                  onClick={() => { void copyScreenshot(); }}
-                  style={{ padding: '4px 7px', borderRadius: '8px', color: 'var(--text-main)' }}
-                  title={`${t(language as Lang, 'copy')} (Ctrl+C)`}
-                  aria-label={t(language as Lang, 'copy')}
-                >
-                  <Copy size={15} />
-                </button>
-                <button
-                  className="win-btn"
-                  onClick={saveScreenshot}
-                  style={{ padding: '4px 7px', borderRadius: '8px', color: 'var(--text-main)' }}
-                  title={`${t(language as Lang, 'save')} (Ctrl+S)`}
-                  aria-label={t(language as Lang, 'save')}
-                >
-                  <Download size={15} />
-                </button>
-              </>
-            ) : (
-              <>
-                <span style={{ fontSize: '12px', color: 'var(--text-main)', opacity: 0.85, marginRight: '5px' }}>
-                  {mode === 'ocr' ? t(language as Lang, 'spSelectTextOcr') : t(language as Lang, 'spSelectRegion')}
-                </span>
-                {mode === 'ocr' && (!cropRect || cropRect.width === 0) && (
-                  <button
-                    className="win-btn"
-                    onClick={runOcr}
-                    disabled={isOcrRunning}
-                    title={t(language as Lang, 'spScanFullImage')}
-                    aria-label={t(language as Lang, 'spScanFullImage')}
-                    style={{ padding: '4px 8px', color: 'var(--status-warning)', opacity: isOcrRunning ? 0.5 : 1 }}
-                  >
-                    {isOcrRunning ? <Loader2 size={16} className="spinner" /> : <Type size={16} />}
-                    <span style={{ marginLeft: '5px', fontSize: '12px' }}>{t(language as Lang, 'screenshotFullScreen')}</span>
-                  </button>
-                )}
-                {(mode !== 'ocr' || (cropRect && cropRect.width > 0)) && (
-                  <button
-                    className="win-btn"
-                    onClick={mode === 'ocr' ? runOcr : applyCrop}
-                    disabled={mode === 'ocr' && isOcrRunning}
-                    title={mode === 'ocr' ? t(language as Lang, 'spRecognize') : t(language as Lang, 'spApplyCrop')}
-                    aria-label={mode === 'ocr' ? t(language as Lang, 'spRecognize') : t(language as Lang, 'spApplyCrop')}
-                    style={{ padding: '4px 8px', color: mode === 'ocr' ? 'var(--status-warning)' : 'var(--status-success)', opacity: mode === 'ocr' && isOcrRunning ? 0.5 : 1 }}
-                  >
-                    {mode === 'ocr' && isOcrRunning ? <Loader2 size={16} className="spinner" /> : <Check size={16} />}
-                  </button>
-                )}
-                <button
-                  className="win-btn"
-                  onClick={cancelCrop}
-                  title={t(language as Lang, 'cancel')}
-                  aria-label={t(language as Lang, 'cancel')}
-                  style={{ padding: '4px 8px', color: 'var(--status-danger)' }}
-                >
-                  <X size={16} />
-                </button>
-              </>
-            )}
+              )}
+              <button
+                className="win-btn"
+                onClick={cancelCrop}
+                title={t(language as Lang, 'cancel')}
+                aria-label={t(language as Lang, 'cancel')}
+                style={{ padding: '4px 8px', color: 'var(--status-danger)' }}
+              >
+                <X size={16} />
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>

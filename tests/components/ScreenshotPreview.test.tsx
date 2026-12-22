@@ -33,6 +33,8 @@ describe('ScreenshotPreview Component', () => {
     windowMinimize: ReturnType<typeof vi.fn>;
     showScreenshotMenu: ReturnType<typeof vi.fn>;
     showNotification: ReturnType<typeof vi.fn>;
+    setAlwaysOnTop: ReturnType<typeof vi.fn>;
+    openPaintWithImage: ReturnType<typeof vi.fn>;
   };
   let mockClipboardWrite: ReturnType<typeof vi.fn>;
   let mockClipboardWriteText: ReturnType<typeof vi.fn>;
@@ -54,6 +56,8 @@ describe('ScreenshotPreview Component', () => {
       windowMinimize: vi.fn(),
       showScreenshotMenu: vi.fn(),
       showNotification: vi.fn(),
+      setAlwaysOnTop: vi.fn(),
+      openPaintWithImage: vi.fn(),
     };
     (window as unknown as { electronAPI: typeof mockElectronAPI }).electronAPI = mockElectronAPI;
 
@@ -100,7 +104,7 @@ describe('ScreenshotPreview Component', () => {
 
   const renderWithScreenshot = () => {
     render(<ScreenshotPreview />);
-    expect(mockElectronAPI.requestScreenshotData).toHaveBeenCalledTimes(1);
+    expect(mockElectronAPI.requestScreenshotData).not.toHaveBeenCalled();
     expect(screenshotCallback).not.toBeNull();
     act(() => {
       screenshotCallback!(SAMPLE_DATA_URL);
@@ -476,5 +480,53 @@ describe('ScreenshotPreview Component', () => {
     } finally {
       vi.stubGlobal('Image', OriginalImage);
     }
+  });
+
+  it('supports Pin toggle, zoom badge reset, Open in Editor, and Redo (Ctrl+Y)', () => {
+    const mockCtx = {
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      stroke: vi.fn(),
+      lineCap: 'round',
+      lineJoin: 'round',
+      globalCompositeOperation: 'source-over',
+      strokeStyle: '#ff3333',
+      lineWidth: 4,
+    };
+    mockGetContext.mockReturnValue(mockCtx);
+
+    renderWithScreenshot();
+
+    // Pin toggle calls setAlwaysOnTop(false) then setAlwaysOnTop(true)
+    fireEvent.click(screen.getByLabelText('translated_spUnpinWindow'));
+    expect(mockElectronAPI.setAlwaysOnTop).toHaveBeenCalledWith(false);
+    fireEvent.click(screen.getByLabelText('translated_spPinWindow'));
+    expect(mockElectronAPI.setAlwaysOnTop).toHaveBeenCalledWith(true);
+
+    // Zoom in and reset via zoom percentage badge
+    fireEvent.click(screen.getByLabelText('translated_spZoomIn'));
+    const zoomBadge = screen.getByLabelText('translated_spResetZoom');
+    expect(zoomBadge).toHaveTextContent('120%');
+    fireEvent.click(zoomBadge);
+    expect(zoomBadge).toHaveTextContent('100%');
+
+    // Switch to Arrow, Rect, Blur tools and brush sizes
+    fireEvent.click(screen.getByLabelText('translated_spArrow'));
+    expect(screen.getByLabelText('translated_spArrow')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByLabelText('translated_spRect'));
+    expect(screen.getByLabelText('translated_spRect')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByLabelText('translated_spBlur'));
+    expect(screen.getByLabelText('translated_spBlur')).toHaveAttribute('aria-pressed', 'true');
+    const largeBrushBtn = screen.getByTestId('brush-size-lg');
+    fireEvent.click(largeBrushBtn);
+    expect(largeBrushBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Open in Editor calls openPaintWithImage and closes preview window
+    fireEvent.click(screen.getByLabelText('translated_openPaint'));
+    expect(mockElectronAPI.openPaintWithImage).toHaveBeenCalledTimes(1);
+    expect(mockElectronAPI.closePreviewWindow).toHaveBeenCalledTimes(1);
   });
 });

@@ -2,16 +2,24 @@ import { app, ipcMain } from 'electron';
 import updaterPkg from 'electron-updater';
 import { appState } from './state';
 import { showCustomNotification } from './systemHandlers';
+import { compareVersions } from './pluginManager';
 import { et } from '../i18n';
 
 const { autoUpdater } = updaterPkg;
+
+function sendToMain(channel: string, ...args: unknown[]): void {
+  const mw = appState.mainWindow;
+  if (mw && !mw.isDestroyed()) {
+    mw.webContents.send(channel, ...args);
+  }
+}
 
 export function initUpdater() {
   ipcMain.handle('check-updates', async () => {
     if (!app.isPackaged) return { status: 'dev' };
     try {
       const result = await autoUpdater.checkForUpdates();
-      if (result && result.updateInfo.version !== app.getVersion()) {
+      if (result && compareVersions(result.updateInfo.version, app.getVersion()) > 0) {
         return { status: 'available', version: result.updateInfo.version };
       }
       return { status: 'latest' };
@@ -21,10 +29,15 @@ export function initUpdater() {
   });
 
   ipcMain.on('download-update', () => {
-    autoUpdater.downloadUpdate();
+    if (!app.isPackaged) return;
+    autoUpdater.downloadUpdate().catch((err) => {
+      sendToMain('update-error', err?.message || 'Update download error');
+    });
   });
 
   ipcMain.on('install-update', () => {
+    if (!app.isPackaged) return;
+    appState.isQuitting = true;
     autoUpdater.quitAndInstall(true, true);
   });
 }
@@ -34,20 +47,22 @@ export function startAutoUpdaterConfig() {
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = true;
     autoUpdater.on('update-available', (info) => {
-      appState.mainWindow?.webContents.send('update-available', info);
+      sendToMain('update-available', info);
       showCustomNotification(et('updateAvailableTitle'), et('updateAvailableBody', { version: info.version }));
     });
     autoUpdater.on('download-progress', (progress) => {
-      appState.mainWindow?.webContents.send('download-progress', progress);
+      sendToMain('download-progress', progress);
     });
     autoUpdater.on('update-downloaded', (info) => {
-      appState.mainWindow?.webContents.send('update-downloaded', info);
+      sendToMain('update-downloaded', info);
     });
     autoUpdater.on('error', (err) => {
-      appState.mainWindow?.webContents.send('update-error', err?.message || 'Update error');
+      sendToMain('update-error', err?.message || 'Update error');
     });
     setTimeout(() => {
-      autoUpdater.checkForUpdates();
+      autoUpdater.checkForUpdates().catch(() => {
+        // Ignore background startup update check failures
+      });
     }, 3500);
   }
 }

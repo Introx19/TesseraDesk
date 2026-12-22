@@ -62,8 +62,9 @@ function isTask(val: unknown): val is Task {
   );
 }
 
-function isTaskList(val: unknown): val is Task[] {
-  return Array.isArray(val) && val.every(isTask);
+function loadTasksFromStorage(): Task[] {
+  const raw = loadJSON<unknown>(TASKS_KEY, [], Array.isArray);
+  return Array.isArray(raw) ? raw.filter(isTask) : [];
 }
 
 type FilterType = 'all' | 'active' | 'done';
@@ -71,7 +72,7 @@ type FilterType = 'all' | 'active' | 'done';
 export default function Tasks() {
   const { language } = useSettings();
   const modal = useModal();
-  const [tasks, setTasks] = useState<Task[]>(() => loadJSON<Task[]>(TASKS_KEY, [], isTaskList));
+  const [tasks, setTasks] = useState<Task[]>(loadTasksFromStorage);
   const [inputText, setInputText] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('medium');
   const [dueDate, setDueDate] = useState('');
@@ -79,6 +80,8 @@ export default function Tasks() {
   const [filter, setFilter] = useState<FilterType>('all');
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingText, setEditingText] = useState('');
+  const [editingPriority, setEditingPriority] = useState<TaskPriority>('medium');
+  const [editingDueDate, setEditingDueDate] = useState('');
   const [dragOverId, setDragOverId] = useState<number | null>(null);
 
   const tasksRef = useRef<Task[]>(tasks);
@@ -91,7 +94,7 @@ export default function Tasks() {
 
   useEffect(() => {
     return subscribeKey(TASKS_KEY, () => {
-      const latest = loadJSON<Task[]>(TASKS_KEY, [], isTaskList);
+      const latest = loadTasksFromStorage();
       tasksRef.current = latest;
       setTasks(latest);
       setEditingId((prevId) => (prevId !== null && !latest.some((item) => item.id === prevId) ? null : prevId));
@@ -99,7 +102,8 @@ export default function Tasks() {
   }, []);
 
   const commitTasks = (updater: (prev: Task[]) => Task[]) => {
-    const next = updater(tasksRef.current);
+    const fresh = loadTasksFromStorage();
+    const next = updater(fresh);
     tasksRef.current = next;
     setTasks(next);
     saveJSON(TASKS_KEY, next);
@@ -137,12 +141,16 @@ export default function Tasks() {
     cancelEditRef.current = false;
     setEditingId(task.id);
     setEditingText(task.text);
+    setEditingPriority(task.priority ?? 'medium');
+    setEditingDueDate(task.dueDate ?? '');
   };
 
   const cancelEdit = () => {
     cancelEditRef.current = true;
     setEditingId(null);
     setEditingText('');
+    setEditingPriority('medium');
+    setEditingDueDate('');
   };
 
   const saveEdit = () => {
@@ -153,10 +161,20 @@ export default function Tasks() {
     if (editingId === null) return;
     const targetId = editingId;
     const trimmed = editingText.trim();
+    const nextPriority = editingPriority;
+    const nextDueDate = editingDueDate;
     setEditingId(null);
     setEditingText('');
+    setEditingPriority('medium');
+    setEditingDueDate('');
     if (trimmed) {
-      commitTasks((prev) => prev.map((item) => (item.id === targetId ? { ...item, text: trimmed } : item)));
+      commitTasks((prev) =>
+        prev.map((item) =>
+          item.id === targetId
+            ? { ...item, text: trimmed, priority: nextPriority, dueDate: nextDueDate || undefined }
+            : item
+        )
+      );
     }
   };
 
@@ -226,7 +244,12 @@ export default function Tasks() {
         if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return prev;
         const next = [...prev];
         const [moved] = next.splice(fromIndex, 1);
-        next.splice(toIndex, 0, moved);
+        const target = prev[toIndex];
+        const updatedMoved =
+          Boolean(moved.isFavorite) !== Boolean(target.isFavorite)
+            ? { ...moved, isFavorite: Boolean(target.isFavorite) }
+            : moved;
+        next.splice(toIndex, 0, updatedMoved);
         return next;
       });
     }
@@ -560,33 +583,68 @@ export default function Tasks() {
                   />
 
                   {editingId === task.id ? (
-                    <input
-                      type="text"
-                      value={editingText}
-                      onChange={(e) => setEditingText(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                          e.preventDefault();
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', gap: '6px', flex: 1, flexWrap: 'wrap' }}
+                      onBlur={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
                           saveEdit();
-                        } else if (e.key === 'Escape') {
-                          e.preventDefault();
-                          cancelEdit();
                         }
                       }}
-                      onBlur={saveEdit}
-                      autoFocus
-                      aria-label={t(language as Lang, 'editTask')}
-                      style={{
-                        flex: 1,
-                        padding: '4px 8px',
-                        borderRadius: '6px',
-                        border: '1px solid var(--accent)',
-                        background: 'var(--bg-main)',
-                        color: 'var(--text-main)',
-                        outline: 'none',
-                        font: 'inherit',
-                      }}
-                    />
+                    >
+                      <input
+                        type="text"
+                        value={editingText}
+                        onChange={(e) => setEditingText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                            e.preventDefault();
+                            saveEdit();
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            cancelEdit();
+                          }
+                        }}
+                        autoFocus
+                        aria-label={t(language as Lang, 'editTask')}
+                        style={{
+                          flex: 1,
+                          minWidth: '120px',
+                          padding: '4px 8px',
+                          borderRadius: '6px',
+                          border: '1px solid var(--accent)',
+                          background: 'var(--bg-main)',
+                          color: 'var(--text-main)',
+                          outline: 'none',
+                          font: 'inherit',
+                        }}
+                      />
+                      <select
+                        value={editingPriority}
+                        onChange={(e) => setEditingPriority(e.target.value as TaskPriority)}
+                        aria-label="Edit priority"
+                        style={{
+                          padding: '4px 6px',
+                          borderRadius: '6px',
+                          border: '1px solid var(--glass-border)',
+                          background: 'var(--bg-card)',
+                          color: 'var(--text-main)',
+                          fontSize: '12px',
+                          outline: 'none',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <option value="low">{t(language as Lang, 'tasksPriorityLow')}</option>
+                        <option value="medium">{t(language as Lang, 'tasksPriorityMed')}</option>
+                        <option value="high">{t(language as Lang, 'tasksPriorityHigh')}</option>
+                      </select>
+                      <DatePicker
+                        mode="date"
+                        value={editingDueDate}
+                        onChange={setEditingDueDate}
+                        compact
+                        ariaLabel={t(language as Lang, 'tasksDueLabel')}
+                      />
+                    </div>
                   ) : (
                     <span
                       onDoubleClick={() => startEditing(task)}
@@ -603,7 +661,7 @@ export default function Tasks() {
                   )}
 
                   {/* Due Date Badge */}
-                  {task.dueDate && (
+                  {editingId !== task.id && task.dueDate && (
                     <span
                       data-testid={`task-due-${task.id}`}
                       data-overdue={overdue ? 'true' : 'false'}

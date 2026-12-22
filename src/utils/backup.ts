@@ -24,6 +24,7 @@ const EXACT_KEYS = [
   'td-snippets-expanded',
   'numismatics-custom',
   'numismatics-custom-presets',
+  'numismatics-active-preset',
   'calc-history',
   'calc-mode',
   'calc-radians',
@@ -33,7 +34,7 @@ const KEY_PREFIXES = ['tesseradesk-', 'converter_'];
 
 export const SETTINGS_KEY = 'tesseradesk-settings';
 /** Поля настроек, которые никогда не попадают в файл бэкапа и не перезаписываются при восстановлении. */
-export const SECRET_SETTINGS_FIELDS = ['geminiApiKey'];
+export const SECRET_SETTINGS_FIELDS = ['geminiApiKey', 'discordWebhookUrl'];
 
 /** Какого вида должно быть значение ключа, если оно JSON. Остальные ключи считаются обычными строками. */
 const EXPECTED_JSON: Record<string, 'array' | 'object' | 'any'> = {

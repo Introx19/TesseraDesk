@@ -6,32 +6,77 @@
         {
           "name": "Квадратное уравнение",
           "formula": "ax² + bx + c = 0",
-          "description": "Корни: x = (-b ± √D) / 2a, где Дискриминант D = b² - 4ac"
+          "description": "Корни: x = (-b ± √D) / 2a, где Дискриминант D = b² - 4ac",
+          "id": "builtin-0-0"
         },
         {
           "name": "Теорема Виета",
           "formula": "x₁ + x₂ = -p, x₁·x₂ = q",
-          "description": "Для приведенного квадратного уравнения x² + px + q = 0"
+          "description": "Для приведенного квадратного уравнения x² + px + q = 0",
+          "id": "builtin-0-1"
         },
         {
           "name": "Разность квадратов",
           "formula": "a² - b² = (a - b)(a + b)",
-          "description": "Формула сокращенного умножения"
+          "description": "Формула сокращенного умножения",
+          "id": "builtin-0-2"
         },
         {
           "name": "Квадрат суммы",
           "formula": "(a + b)² = a² + 2ab + b²",
-          "description": "Формула сокращенного умножения"
+          "description": "Формула сокращенного умножения",
+          "id": "builtin-0-3"
         },
         {
           "name": "Арифметическая прогрессия",
           "formula": "Sₙ = (a₁ + aₙ) / 2 · n",
-          "description": "Сумма aₙ членов арифметической прогрессии"
+          "description": "Сумма n членов арифметической прогрессии",
+          "id": "builtin-0-4"
         },
         {
           "name": "Геометрическая прогрессия",
           "formula": "S = b₁ / (1 - q)",
-          "description": "Сумма бесконечно убывающей геометрической прогрессии (|q| < 1)"
+          "description": "Сумма бесконечно убывающей геометрической прогрессии (|q| < 1)",
+          "id": "builtin-0-5"
+        },
+        {
+          "name": "Куб суммы и разности",
+          "formula": "(a ± b)³ = a³ ± 3a²b + 3ab² ± b³",
+          "description": "Формула сокращенного умножения третьей степени",
+          "id": "builtin-0-6"
+        },
+        {
+          "name": "Сумма и разность кубов",
+          "formula": "a³ ± b³ = (a ± b)(a² ∓ ab + b²)",
+          "description": "Разложение суммы и разности кубов на множители",
+          "id": "builtin-0-7"
+        },
+        {
+          "name": "Бином Ньютона",
+          "formula": "(a + b)ⁿ = ∑ C(n,k) · aⁿ⁻ᵏ · bᵏ",
+          "latex": "(a + b)^n = \\sum_{k=0}^{n} C_n^k \\, a^{n-k} b^k",
+          "description": "Разложение степени двучлена (суммирование от k = 0 до n)",
+          "id": "builtin-0-8"
+        },
+        {
+          "name": "n-й член арифметической прогрессии",
+          "formula": "aₙ = a₁ + d · (n - 1)",
+          "description": "Где d — разность арифметической прогрессии",
+          "id": "builtin-0-9"
+        },
+        {
+          "name": "n-й член геометрической прогрессии",
+          "formula": "bₙ = b₁ · q^(n - 1)",
+          "latex": "b_n = b_1 \\cdot q^{n-1}",
+          "description": "Где q — знаменатель геометрической прогрессии",
+          "id": "builtin-0-10"
+        },
+        {
+          "name": "Сумма n членов геометрической прогрессии",
+          "formula": "Sₙ = b₁ · (qⁿ - 1) / (q - 1)",
+          "latex": "S_n = \\frac{b_1 (q^n - 1)}{q - 1}, \\quad q \\neq 1",
+          "description": "Сумма первых n членов при q ≠ 1",
+          "id": "builtin-0-11"
         }
       ]
     },
@@ -41,17 +86,48 @@
         {
           "name": "Свойства степеней (умножение)",
           "formula": "aᵐ · aⁿ = aᵐ⁺ⁿ",
-          "description": "Основания сохраняются, степени складываются"
+          "description": "Основания сохраняются, степени складываются",
+          "id": "builtin-1-0"
         },
         {
           "name": "Основное логарифмическое тождество",
           "formula": "a^(logₐ b) = b",
-          "description": "При a > 0, a ≠ 1, b > 0"
+          "description": "При a > 0, a ≠ 1, b > 0",
+          "id": "builtin-1-1"
         },
         {
           "name": "Сумма логарифмов",
           "formula": "logₐ(b) + logₐ(c) = logₐ(b · c)",
-          "description": "Логарифм произведения равен сумме логарифмов"
+          "description": "Логарифм произведения равен сумме логарифмов",
+          "id": "builtin-1-2"
+        },
+        {
+          "name": "Деление и возведение степени в степень",
+          "formula": "aᵐ / aⁿ = aᵐ⁻ⁿ, (aᵐ)ⁿ = a^(m·n)",
+          "latex": "\\frac{a^m}{a^n} = a^{m-n}, \\quad (a^m)^n = a^{m \\cdot n}",
+          "description": "Базовые свойства степеней (a ≠ 0)",
+          "id": "builtin-1-3"
+        },
+        {
+          "name": "Разность логарифмов",
+          "formula": "logₐ(b) - logₐ(c) = logₐ(b / c)",
+          "latex": "\\log_a b - \\log_a c = \\log_a \\frac{b}{c}",
+          "description": "Логарифм частного при b > 0, c > 0",
+          "id": "builtin-1-4"
+        },
+        {
+          "name": "Вынесение степени из логарифма",
+          "formula": "logₐ(bᵏ) = k · logₐ(b)",
+          "latex": "\\log_a(b^k) = k \\cdot \\log_a b",
+          "description": "Показатель степени аргумента выносится как множитель",
+          "id": "builtin-1-5"
+        },
+        {
+          "name": "Переход к новому основанию логарифма",
+          "formula": "logₐ(b) = log_c(b) / log_c(a)",
+          "latex": "\\log_a b = \\frac{\\log_c b}{\\log_c a}",
+          "description": "Формула смены основания (a, c > 0; a, c ≠ 1; b > 0)",
+          "id": "builtin-1-6"
         }
       ]
     },
@@ -61,67 +137,401 @@
         {
           "name": "Основное триг. тождество",
           "formula": "sin²α + cos²α = 1",
-          "description": "Сумма квадратов синуса и косинуса одного угла"
+          "description": "Сумма квадратов синуса и косинуса одного угла",
+          "id": "builtin-2-0"
         },
         {
           "name": "Синус двойного угла",
           "formula": "sin(2α) = 2sinα · cosα",
-          "description": ""
+          "description": "Удвоенное произведение синуса и косинуса",
+          "id": "builtin-2-1"
         },
         {
           "name": "Косинус двойного угла",
           "formula": "cos(2α) = cos²α - sin²α",
-          "description": ""
+          "description": "Также равна 2cos²α - 1 и 1 - 2sin²α",
+          "id": "builtin-2-2"
+        },
+        {
+          "name": "Связь тангенса и косинуса",
+          "formula": "1 + tg²α = 1 / cos²α",
+          "latex": "1 + \\operatorname{tg}^2\\alpha = \\frac{1}{\\cos^2\\alpha}",
+          "description": "Следствие основного тригонометрического тождества (cos α ≠ 0)",
+          "id": "builtin-2-3"
+        },
+        {
+          "name": "Связь котангенса и синуса",
+          "formula": "1 + ctg²α = 1 / sin²α",
+          "latex": "1 + \\operatorname{ctg}^2\\alpha = \\frac{1}{\\sin^2\\alpha}",
+          "description": "Следствие основного тригонометрического тождества (sin α ≠ 0)",
+          "id": "builtin-2-4"
+        },
+        {
+          "name": "Формулы понижения степени",
+          "formula": "sin²x = (1 - cos 2x)/2, cos²x = (1 + cos 2x)/2",
+          "latex": "\\sin^2 x = \\frac{1 - \\cos 2x}{2}, \\quad \\cos^2 x = \\frac{1 + \\cos 2x}{2}",
+          "description": "Удобны при интегрировании квадратов синуса и косинуса",
+          "id": "builtin-2-5"
+        },
+        {
+          "name": "Синус суммы и разности",
+          "formula": "sin(α ± β) = sinα·cosβ ± cosα·sinβ",
+          "latex": "\\sin(\\alpha \\pm \\beta) = \\sin\\alpha\\cos\\beta \\pm \\cos\\alpha\\sin\\beta",
+          "description": "Формула сложения для синуса",
+          "id": "builtin-2-6"
+        },
+        {
+          "name": "Косинус суммы и разности",
+          "formula": "cos(α ± β) = cosα·cosβ ∓ sinα·sinβ",
+          "latex": "\\cos(\\alpha \\pm \\beta) = \\cos\\alpha\\cos\\beta \\mp \\sin\\alpha\\sin\\beta",
+          "description": "Формула сложения для косинуса",
+          "id": "builtin-2-7"
+        },
+        {
+          "name": "Произведение синусов и косинусов",
+          "formula": "sinα·sinβ = (cos(α-β) - cos(α+β)) / 2",
+          "latex": "\\sin\\alpha\\sin\\beta = \\frac{1}{2}\\bigl(\\cos(\\alpha-\\beta) - \\cos(\\alpha+\\beta)\\bigr)",
+          "description": "Также: cosα·cosβ = ½(cos(α-β)+cos(α+β)), sinα·cosβ = ½(sin(α+β)+sin(α-β))",
+          "id": "builtin-2-8"
+        },
+        {
+          "name": "Теорема синусов",
+          "formula": "a / sinα = b / sinβ = c / sinγ = 2R",
+          "latex": "\\frac{a}{\\sin\\alpha} = \\frac{b}{\\sin\\beta} = \\frac{c}{\\sin\\gamma} = 2R",
+          "description": "R — радиус описанной вокруг треугольника окружности",
+          "id": "builtin-2-9"
+        },
+        {
+          "name": "Теорема косинусов",
+          "formula": "c² = a² + b² - 2ab·cosγ",
+          "latex": "c^2 = a^2 + b^2 - 2ab\\cos\\gamma",
+          "description": "Обобщение теоремы Пифагора для произвольного треугольника",
+          "id": "builtin-2-10"
         }
       ]
     },
     {
-      "category": "Математика (Комбинаторика)",
+      "category": "Математика (Комбинаторика и Теория вероятностей)",
       "items": [
         {
           "name": "Перестановки",
           "formula": "Pₙ = n!",
-          "description": "Число способов упорядочить n различных элементов"
+          "description": "Число способов упорядочить n различных элементов",
+          "id": "builtin-3-0"
         },
         {
           "name": "Размещения",
           "formula": "Aₙᵏ = n! / (n - k)!",
-          "description": "Упорядоченный выбор k элементов из n"
+          "description": "Упорядоченный выбор k элементов из n",
+          "id": "builtin-3-1"
         },
         {
           "name": "Сочетания",
           "formula": "Cₙᵏ = n! / (k! · (n - k)!)",
-          "description": "Неупорядоченный выбор k элементов из n"
+          "description": "Неупорядоченный выбор k элементов из n",
+          "id": "builtin-3-2"
+        },
+        {
+          "name": "Классическая вероятность",
+          "formula": "P(A) = m / n",
+          "latex": "P(A) = \\frac{m}{n}",
+          "description": "Отношение числа благоприятных исходов m к общему числу исходов n",
+          "id": "builtin-3-3"
+        },
+        {
+          "name": "Теорема Байеса",
+          "formula": "P(A|B) = P(B|A) · P(A) / P(B)",
+          "latex": "P(A\\mid B) = \\frac{P(B\\mid A)\\,P(A)}{P(B)}",
+          "description": "Переоценка вероятности гипотезы A после наступления события B",
+          "id": "builtin-3-4"
+        },
+        {
+          "name": "Формула Бернулли",
+          "formula": "Pₙ(k) = C(n,k) · pᵏ · (1-p)ⁿ⁻ᵏ",
+          "latex": "P_n(k) = C_n^k \\, p^k (1-p)^{n-k}",
+          "description": "Вероятность ровно k успехов в n независимых испытаниях с вероятностью p",
+          "id": "builtin-3-5"
+        },
+        {
+          "name": "Математическое ожидание и дисперсия",
+          "formula": "E[X] = ∑ xᵢpᵢ, D[X] = E[X²] - (E[X])²",
+          "latex": "E[X] = \\sum x_i p_i, \\quad D[X] = E[X^2] - (E[X])^2",
+          "description": "Основные числовые характеристики случайной величины",
+          "id": "builtin-3-6"
+        },
+        {
+          "name": "Нормальное распределение (Гаусса)",
+          "formula": "f(x) = 1/(σ√(2π)) · e^(-(x-μ)²/(2σ²))",
+          "latex": "f(x) = \\frac{1}{\\sigma\\sqrt{2\\pi}} \\, e^{-\\frac{(x-\\mu)^2}{2\\sigma^2}}",
+          "description": "Плотность вероятности с математическим ожиданием μ и СКО σ",
+          "id": "builtin-3-7"
         }
       ]
     },
     {
-      "category": "Математика (Геометрия)",
+      "category": "Математика (Геометрия и Стереометрия)",
       "items": [
         {
           "name": "Теорема Пифагора",
           "formula": "c² = a² + b²",
-          "description": "Для прямоугольного треугольника: квадрат гипотенузы равен сумме квадратов катетов"
+          "description": "Для прямоугольного треугольника: квадрат гипотенузы равен сумме квадратов катетов",
+          "id": "builtin-4-0"
         },
         {
           "name": "Площадь круга",
           "formula": "S = π · r²",
-          "description": "Через радиус (r). π ≈ 3.14159"
+          "description": "Через радиус (r). π ≈ 3.14159",
+          "id": "builtin-4-1"
         },
         {
           "name": "Длина окружности",
           "formula": "L = 2πR = πd",
-          "description": "Длина через радиус R или диаметр d"
+          "description": "Длина через радиус R или диаметр d",
+          "id": "builtin-4-2"
         },
         {
           "name": "Площадь треугольника (стандартная)",
           "formula": "S = 1/2 · a · h",
-          "description": "Половина произведения основания на высоту"
+          "description": "Половина произведения основания на высоту",
+          "id": "builtin-4-3"
         },
         {
           "name": "Формула Герона",
           "formula": "S = √(p(p-a)(p-b)(p-c))",
-          "description": "Площадь треугольника, p - полупериметр (a+b+c)/2"
+          "description": "Площадь треугольника, p - полупериметр (a+b+c)/2",
+          "id": "builtin-4-4"
+        },
+        {
+          "name": "Объём и площадь сферы",
+          "formula": "V = 4/3 · πR³, S = 4πR²",
+          "latex": "V = \\frac{4}{3}\\pi R^3, \\quad S = 4\\pi R^2",
+          "description": "Шар и сфера радиуса R",
+          "id": "builtin-4-5"
+        },
+        {
+          "name": "Объём цилиндра и конуса",
+          "formula": "V_цил = πR²h, V_кон = 1/3 · πR²h",
+          "latex": "V_{\\text{цил}} = \\pi R^2 h, \\quad V_{\\text{кон}} = \\frac{1}{3}\\pi R^2 h",
+          "description": "R — радиус основания, h — высота",
+          "id": "builtin-4-6"
+        },
+        {
+          "name": "Расстояние между точками и уравнение окружности",
+          "formula": "d = √((x₂-x₁)² + (y₂-y₁)²), (x-a)² + (y-b)² = R²",
+          "latex": "d = \\sqrt{(x_2-x_1)^2 + (y_2-y_1)^2}, \\quad (x-a)^2 + (y-b)^2 = R^2",
+          "description": "Аналитическая геометрия на плоскости",
+          "id": "builtin-4-7"
+        },
+        {
+          "name": "Скалярное произведение векторов",
+          "formula": "a·b = |a||b|cosφ = x₁x₂ + y₁y₂ + z₁z₂",
+          "latex": "\\vec{a}\\cdot\\vec{b} = |\\vec{a}||\\vec{b}|\\cos\\varphi = x_1x_2 + y_1y_2 + z_1z_2",
+          "description": "Равно нулю для перпендикулярных векторов",
+          "id": "builtin-4-8"
+        }
+      ]
+    },
+    {
+      "category": "Высшая математика (Производные)",
+      "items": [
+        {
+          "name": "Производная константы и x",
+          "formula": "(C)' = 0, (x)' = 1, (x²)' = 2x",
+          "latex": "(C)' = 0, \\quad (x)' = 1, \\quad (x^2)' = 2x",
+          "description": "Базовые производные элементарных функций",
+          "id": "builtin-11-0"
+        },
+        {
+          "name": "Производная степенной функции",
+          "formula": "(x^α)' = α · x^(α-1)",
+          "latex": "(x^\\alpha)' = \\alpha x^{\\alpha - 1}",
+          "description": "Для любого вещественного показателя α",
+          "id": "builtin-11-1"
+        },
+        {
+          "name": "Производные корня и 1/x",
+          "formula": "(√x)' = 1/(2√x), (1/x)' = -1/x²",
+          "latex": "(\\sqrt{x})' = \\frac{1}{2\\sqrt{x}}, \\quad \\left(\\frac{1}{x}\\right)' = -\\frac{1}{x^2}",
+          "description": "Частные случаи степенной функции (α = ½ и α = -1)",
+          "id": "builtin-11-2"
+        },
+        {
+          "name": "Производные показательных функций",
+          "formula": "(aˣ)' = aˣ · ln a, (eˣ)' = eˣ",
+          "latex": "(a^x)' = a^x \\ln a, \\quad (e^x)' = e^x",
+          "description": "Экспонента eˣ равна своей собственной производной",
+          "id": "builtin-11-3"
+        },
+        {
+          "name": "Производные логарифмов",
+          "formula": "(logₐ x)' = 1/(x · ln a), (ln x)' = 1/x",
+          "latex": "(\\log_a x)' = \\frac{1}{x \\ln a}, \\quad (\\ln x)' = \\frac{1}{x}",
+          "description": "При x > 0, a > 0, a ≠ 1",
+          "id": "builtin-11-4"
+        },
+        {
+          "name": "Производные синуса и косинуса",
+          "formula": "(sin x)' = cos x, (cos x)' = -sin x",
+          "latex": "(\\sin x)' = \\cos x, \\quad (\\cos x)' = -\\sin x",
+          "description": "Аргумент x в радианах",
+          "id": "builtin-11-5"
+        },
+        {
+          "name": "Производные тангенса и котангенса",
+          "formula": "(tg x)' = 1/cos²x, (ctg x)' = -1/sin²x",
+          "latex": "(\\operatorname{tg} x)' = \\frac{1}{\\cos^2 x}, \\quad (\\operatorname{ctg} x)' = -\\frac{1}{\\sin^2 x}",
+          "description": "В областях определения соответствующих функций",
+          "id": "builtin-11-6"
+        },
+        {
+          "name": "Производные арксинуса и арккосинуса",
+          "formula": "(arcsin x)' = 1/√(1-x²), (arccos x)' = -1/√(1-x²)",
+          "latex": "(\\arcsin x)' = \\frac{1}{\\sqrt{1-x^2}}, \\quad (\\arccos x)' = -\\frac{1}{\\sqrt{1-x^2}}",
+          "description": "При |x| < 1",
+          "id": "builtin-11-7"
+        },
+        {
+          "name": "Производные арктангенса и арккотангенса",
+          "formula": "(arctg x)' = 1/(1+x²), (arcctg x)' = -1/(1+x²)",
+          "latex": "(\\operatorname{arctg} x)' = \\frac{1}{1+x^2}, \\quad (\\operatorname{arcctg} x)' = -\\frac{1}{1+x^2}",
+          "description": "Определены на всей числовой прямой",
+          "id": "builtin-11-8"
+        },
+        {
+          "name": "Правила дифференцирования: сумма и произведение",
+          "formula": "(u ± v)' = u' ± v', (u·v)' = u'v + u·v'",
+          "latex": "(u \\pm v)' = u' \\pm v', \\quad (u \\cdot v)' = u'v + uv'",
+          "description": "Линейность производной и правило Лейбница",
+          "id": "builtin-11-9"
+        },
+        {
+          "name": "Производная частного и сложной функции",
+          "formula": "(u/v)' = (u'v - u·v')/v², (f(g(x)))' = f'(g(x))·g'(x)",
+          "latex": "\\left(\\frac{u}{v}\\right)' = \\frac{u'v - uv'}{v^2}, \\quad \\bigl(f(g(x))\\bigr)' = f'(g(x))\\cdot g'(x)",
+          "description": "Правило дифференцирования дроби и цепное правило",
+          "id": "builtin-11-10"
+        }
+      ]
+    },
+    {
+      "category": "Высшая математика (Интегралы)",
+      "items": [
+        {
+          "name": "Интеграл константы и степенной функции",
+          "formula": "∫ k dx = kx + C, ∫ xⁿ dx = xⁿ⁺¹/(n+1) + C",
+          "latex": "\\int k\\,dx = kx + C, \\quad \\int x^n\\,dx = \\frac{x^{n+1}}{n+1} + C \\; (n \\neq -1)",
+          "description": "Основные табличные интегралы",
+          "id": "builtin-12-0"
+        },
+        {
+          "name": "Интегралы 1/x и 1/√x",
+          "formula": "∫ dx/x = ln|x| + C, ∫ dx/√x = 2√x + C",
+          "latex": "\\int \\frac{dx}{x} = \\ln|x| + C, \\quad \\int \\frac{dx}{\\sqrt{x}} = 2\\sqrt{x} + C",
+          "description": "Логарифмический случай n = -1 и степень -½",
+          "id": "builtin-12-1"
+        },
+        {
+          "name": "Интегралы показательных функций",
+          "formula": "∫ aˣ dx = aˣ / ln a + C, ∫ eˣ dx = eˣ + C",
+          "latex": "\\int a^x\\,dx = \\frac{a^x}{\\ln a} + C, \\quad \\int e^x\\,dx = e^x + C",
+          "description": "При a > 0, a ≠ 1",
+          "id": "builtin-12-2"
+        },
+        {
+          "name": "Интегралы синуса и косинуса",
+          "formula": "∫ sin x dx = -cos x + C, ∫ cos x dx = sin x + C",
+          "latex": "\\int \\sin x\\,dx = -\\cos x + C, \\quad \\int \\cos x\\,dx = \\sin x + C",
+          "description": "Базовые тригонометрические интегралы",
+          "id": "builtin-12-3"
+        },
+        {
+          "name": "Интегралы 1/cos²x и 1/sin²x",
+          "formula": "∫ dx/cos²x = tg x + C, ∫ dx/sin²x = -ctg x + C",
+          "latex": "\\int \\frac{dx}{\\cos^2 x} = \\operatorname{tg} x + C, \\quad \\int \\frac{dx}{\\sin^2 x} = -\\operatorname{ctg} x + C",
+          "description": "Обратны производным тангенса и котангенса",
+          "id": "builtin-12-4"
+        },
+        {
+          "name": "Интегралы 1/sin x и 1/cos x",
+          "formula": "∫ dx/sin x = ln|tg(x/2)| + C, ∫ dx/cos x = ln|tg(x/2 + π/4)| + C",
+          "latex": "\\int \\frac{dx}{\\sin x} = \\ln\\left|\\operatorname{tg}\\frac{x}{2}\\right| + C, \\quad \\int \\frac{dx}{\\cos x} = \\ln\\left|\\operatorname{tg}\\left(\\frac{x}{2}+\\frac{\\pi}{4}\\right)\\right| + C",
+          "description": "Интегралы от cosec и sec через универсальную подстановку",
+          "id": "builtin-12-5"
+        },
+        {
+          "name": "Интегралы с квадратным корнем в знаменателе",
+          "formula": "∫ dx/√(a²-x²) = arcsin(x/a) + C, ∫ dx/√(x²±a²) = ln|x+√(x²±a²)| + C",
+          "latex": "\\int \\frac{dx}{\\sqrt{a^2-x^2}} = \\arcsin\\frac{x}{a} + C, \\quad \\int \\frac{dx}{\\sqrt{x^2\\pm a^2}} = \\ln\\left|x+\\sqrt{x^2\\pm a^2}\\right| + C",
+          "description": "Высокий логарифм и арксинус (a > 0)",
+          "id": "builtin-12-6"
+        },
+        {
+          "name": "Интегралы от 1/(x²±a²) и 1/(a²-x²)",
+          "formula": "∫ dx/(x²+a²) = (1/a)arctg(x/a)+C, ∫ dx/(x²-a²) = (1/2a)ln|(x-a)/(x+a)|+C",
+          "latex": "\\int \\frac{dx}{x^2+a^2} = \\frac{1}{a}\\operatorname{arctg}\\frac{x}{a}+C, \\quad \\int \\frac{dx}{x^2-a^2} = \\frac{1}{2a}\\ln\\left|\\frac{x-a}{x+a}\\right|+C",
+          "description": "Для a² - x² в знаменателе: (1/2a)·ln|(a+x)/(a-x)| + C",
+          "id": "builtin-12-7"
+        },
+        {
+          "name": "Интегралы гиперболических функций",
+          "formula": "∫ sh x dx = ch x + C, ∫ ch x dx = sh x + C",
+          "latex": "\\int \\operatorname{sh} x\\,dx = \\operatorname{ch} x + C, \\quad \\int \\operatorname{ch} x\\,dx = \\operatorname{sh} x + C",
+          "description": "Также: ∫ dx/ch²x = th x + C, ∫ dx/sh²x = -cth x + C",
+          "id": "builtin-12-8"
+        },
+        {
+          "name": "Интегрирование по частям и формула Ньютона–Лейбница",
+          "formula": "∫ u dv = uv - ∫ v du, ∫_a^b f(x) dx = F(b) - F(a)",
+          "latex": "\\int u\\,dv = uv - \\int v\\,du, \\quad \\int_a^b f(x)\\,dx = F(b) - F(a)",
+          "description": "Ключевые приёмы вычисления неопределённых и определённых интегралов",
+          "id": "builtin-12-9"
+        }
+      ]
+    },
+    {
+      "category": "Высшая математика (Пределы, Ряды и Комплексные)",
+      "items": [
+        {
+          "name": "Первый и второй замечательные пределы",
+          "formula": "lim(x→0) sin(x)/x = 1, lim(x→∞) (1 + 1/x)ˣ = e",
+          "latex": "\\lim_{x\\to 0} \\frac{\\sin x}{x} = 1, \\quad \\lim_{x\\to \\infty} \\left(1 + \\frac{1}{x}\\right)^x = e",
+          "description": "Фундаментальные пределы математического анализа (e ≈ 2.71828)",
+          "id": "builtin-13-0"
+        },
+        {
+          "name": "Правило Лопиталя",
+          "formula": "lim f(x)/g(x) = lim f'(x)/g'(x)",
+          "latex": "\\lim_{x\\to a} \\frac{f(x)}{g(x)} = \\lim_{x\\to a} \\frac{f'(x)}{g'(x)}",
+          "description": "Для раскрытия неопределённостей вида 0/0 и ∞/∞",
+          "id": "builtin-13-1"
+        },
+        {
+          "name": "Ряды Маклорена (eˣ, sin x, cos x)",
+          "formula": "eˣ = ∑ xⁿ/n!, sin x = x - x³/3! + x⁵/5! - ...",
+          "latex": "e^x = \\sum_{n=0}^{\\infty} \\frac{x^n}{n!}, \\quad \\sin x = \\sum_{n=0}^{\\infty} \\frac{(-1)^n x^{2n+1}}{(2n+1)!}",
+          "description": "Разложение функций в степенной ряд около нуля",
+          "id": "builtin-13-2"
+        },
+        {
+          "name": "Формула Эйлера и тождество Эйлера",
+          "formula": "e^(iφ) = cos φ + i·sin φ, e^(iπ) + 1 = 0",
+          "latex": "e^{i\\varphi} = \\cos\\varphi + i\\sin\\varphi, \\quad e^{i\\pi} + 1 = 0",
+          "description": "Связь комплексной экспоненты с тригонометрией",
+          "id": "builtin-13-3"
+        },
+        {
+          "name": "Формула Муавра",
+          "formula": "(r(cos φ + i·sin φ))ⁿ = rⁿ(cos nφ + i·sin nφ)",
+          "latex": "\\bigl(r(\\cos\\varphi + i\\sin\\varphi)\\bigr)^n = r^n(\\cos n\\varphi + i\\sin n\\varphi)",
+          "description": "Возведение комплексного числа в n-ю степень",
+          "id": "builtin-13-4"
+        },
+        {
+          "name": "Определитель матрицы 2×2",
+          "formula": "det(A) = a·d - b·c",
+          "latex": "\\det \\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix} = ad - bc",
+          "description": "Условие обратимости матрицы: det(A) ≠ 0",
+          "id": "builtin-13-5"
         }
       ]
     },
@@ -131,137 +541,510 @@
         {
           "name": "Второй закон Ньютона",
           "formula": "F = m · a",
-          "description": "Сила равна произведению массы на ускорение (векторная сумма всех сил)"
+          "description": "Сила равна произведению массы на ускорение (векторная сумма всех сил)",
+          "id": "builtin-5-0"
         },
         {
           "name": "Закон всемирного тяготения",
           "formula": "F = G · (m₁ · m₂) / r²",
-          "description": "Гравитационная постоянная G ≈ 6.67 × 10⁻¹¹ Н·м²/кг²"
+          "description": "Гравитационная постоянная G ≈ 6.67 × 10⁻¹¹ Н·м²/кг²",
+          "id": "builtin-5-1"
         },
         {
           "name": "Ускорение свободного падения",
           "formula": "g = G · M / R²",
-          "description": "На поверхности планеты массой M и радиусом R"
+          "description": "На поверхности планеты массой M и радиуса R",
+          "id": "builtin-5-2"
         },
         {
           "name": "Путь при равноускоренном движении",
           "formula": "S = v₀t + (a·t²)/2",
-          "description": "Где v₀ - начальная скорость, a - ускорение, t - время"
+          "description": "Где v₀ - начальная скорость, a - ускорение, t - время",
+          "id": "builtin-5-3"
         },
         {
           "name": "Центростремительное ускорение",
           "formula": "a = v² / R = ω²R",
-          "description": "Ускорение при равномерном движении по окружности"
+          "description": "Ускорение при равномерном движении по окружности",
+          "id": "builtin-5-4"
+        },
+        {
+          "name": "Скорость и формула без времени",
+          "formula": "v = v₀ ± at, v² - v₀² = ±2aS",
+          "latex": "v = v_0 \\pm at, \\quad v^2 - v_0^2 = \\pm 2aS",
+          "description": "Кинематика равноускоренного прямолинейного движения",
+          "id": "builtin-5-5"
+        },
+        {
+          "name": "Угловая и линейная скорость",
+          "formula": "ω = 2π/T = 2πν, v = ω·R",
+          "latex": "\\omega = \\frac{2\\pi}{T} = 2\\pi\\nu, \\quad v = \\omega R",
+          "description": "Движение по окружности радиуса R с периодом T и частотой ν",
+          "id": "builtin-5-6"
+        },
+        {
+          "name": "Сила трения и закон Гука",
+          "formula": "F_тр = μ·N, F_упр = -k·Δx",
+          "latex": "F_{\\text{тр}} = \\mu N, \\quad F_{\\text{упр}} = -k\\Delta x",
+          "description": "μ — коэффициент трения, N — реакция опоры, k — жёсткость",
+          "id": "builtin-5-7"
+        },
+        {
+          "name": "Первая космическая скорость",
+          "formula": "v₁ = √(G·M / R) ≈ 7.9 км/с",
+          "latex": "v_1 = \\sqrt{\\frac{GM}{R}} = \\sqrt{gR} \\approx 7.9\\text{ км/с}",
+          "description": "Минимальная скорость для выхода на круговую орбиту Земли",
+          "id": "builtin-5-8"
+        },
+        {
+          "name": "Момент силы",
+          "formula": "M = F · d",
+          "description": "Произведение модуля силы на её плечо d",
+          "id": "builtin-5-9"
         }
       ]
     },
     {
-      "category": "Физика (Энергия и Импульс)",
+      "category": "Физика (Энергия, Импульс и Гидростатика)",
       "items": [
         {
           "name": "Кинетическая энергия",
           "formula": "Eₖ = (m · v²) / 2",
-          "description": "Энергия движения тела"
+          "description": "Энергия движения тела",
+          "id": "builtin-6-0"
         },
         {
           "name": "Потенциальная энергия",
           "formula": "Eₚ = m · g · h",
-          "description": "Энергия тела, поднятого на высоту h"
+          "description": "Энергия тела, поднятого на высоту h",
+          "id": "builtin-6-1"
         },
         {
           "name": "Закон сохранения импульса",
           "formula": "p₁ + p₂ = const",
-          "description": "m₁v₁ + m₂v₂ до = m₁v₁' + m₂v₂' после взаимодействия"
+          "description": "m₁v₁ + m₂v₂ до = m₁v₁' + m₂v₂' после взаимодействия",
+          "id": "builtin-6-2"
         },
         {
           "name": "Работа силы",
           "formula": "A = F · S · cos(α)",
-          "description": "Работа при перемещении тела на расстояние S"
+          "description": "Работа при перемещении тела на расстояние S",
+          "id": "builtin-6-3"
+        },
+        {
+          "name": "Импульс силы и мощность",
+          "formula": "F·Δt = Δp, N = A / Δt",
+          "latex": "\\vec{F}\\,\\Delta t = \\Delta\\vec{p}, \\quad N = \\frac{A}{\\Delta t}",
+          "description": "Связь силы со временем действия и скоростью совершения работы",
+          "id": "builtin-6-4"
+        },
+        {
+          "name": "Давление и гидростатическое давление",
+          "formula": "p = F / S, p = ρ·g·h",
+          "latex": "p = \\frac{F}{S}, \\quad p = \\rho g h",
+          "description": "Давление твёрдого тела на опору и столба жидкости высоты h",
+          "id": "builtin-6-5"
+        },
+        {
+          "name": "Сила Архимеда и сообщающиеся сосуды",
+          "formula": "F_A = ρ_ж · g · V_п, h₁/h₂ = ρ₂/ρ₁",
+          "latex": "F_A = \\rho_{\\text{ж}} g V_{\\text{п}}, \\quad \\frac{h_1}{h_2} = \\frac{\\rho_2}{\\rho_1}",
+          "description": "Выталкивающая сила на погружённую часть тела объёмом V_п",
+          "id": "builtin-6-6"
+        },
+        {
+          "name": "Уравнение Бернулли",
+          "formula": "p + (ρ·v²)/2 + ρ·g·h = const",
+          "latex": "p + \\frac{\\rho v^2}{2} + \\rho g h = \\text{const}",
+          "description": "Закон сохранения энергии вдоль линии тока идеальной жидкости",
+          "id": "builtin-6-7"
         }
       ]
     },
     {
-      "category": "Физика (Термодинамика)",
+      "category": "Физика (МКТ и Термодинамика)",
       "items": [
         {
           "name": "Уравнение Менделеева-Клапейрона",
           "formula": "P · V = (m/M) · R · T = ν · R · T",
-          "description": "Уравнение состояния идеального газа"
+          "description": "Уравнение состояния идеального газа",
+          "id": "builtin-7-0"
         },
         {
           "name": "Количество теплоты (нагревание)",
           "formula": "Q = c · m · ΔT",
-          "description": "Удельная теплоемкость c"
+          "description": "Удельная теплоемкость c",
+          "id": "builtin-7-1"
         },
         {
           "name": "Идеальная тепловая машина (КПД)",
           "formula": "η = (T₁ - T₂) / T₁",
-          "description": "Цикл Карно. T₁ - температура нагревателя, T₂ - холодильника"
+          "description": "Цикл Карно. T₁ - температура нагревателя, T₂ - холодильника",
+          "id": "builtin-7-2"
+        },
+        {
+          "name": "Основное уравнение МКТ и энергия молекул",
+          "formula": "p = 1/3·n·m₀·v² = n·k·T, E_ср = 3/2·k·T",
+          "latex": "p = \\frac{1}{3} n m_0 v_{\\text{ск}}^2 = n k T, \\quad W_{\\text{ср}} = \\frac{3}{2} k T",
+          "description": "Постоянная Больцмана k ≈ 1.38 × 10⁻²³ Дж/К",
+          "id": "builtin-7-3"
+        },
+        {
+          "name": "Среднеквадратичная скорость молекул",
+          "formula": "v_ск = √(3kT / m₀) = √(3RT / M)",
+          "latex": "v_{\\text{ск}} = \\sqrt{\\frac{3kT}{m_0}} = \\sqrt{\\frac{3RT}{M}}",
+          "description": "Зависит от температуры T и молярной массы газа M",
+          "id": "builtin-7-4"
+        },
+        {
+          "name": "Внутренняя энергия одноатомного газа",
+          "formula": "U = 3/2 · ν·R·T = 3/2 · p·V",
+          "latex": "U = \\frac{3}{2}\\nu R T = \\frac{3}{2} p V",
+          "description": "Изменение энергии: ΔU = 3/2 · νRΔT",
+          "id": "builtin-7-5"
+        },
+        {
+          "name": "Первый закон термодинамики и работа газа",
+          "formula": "Q = ΔU + A, A = p · ΔV",
+          "latex": "Q = \\Delta U + A, \\quad A = p\\,\\Delta V",
+          "description": "Работа газа при изобарном процессе (p = const)",
+          "id": "builtin-7-6"
+        },
+        {
+          "name": "Теплота плавления и парообразования",
+          "formula": "Q = λ·m, Q = L·m",
+          "description": "λ — удельная теплота плавления, L — парообразования",
+          "id": "builtin-7-7"
+        },
+        {
+          "name": "Энтропия (Клаузиус и Больцман)",
+          "formula": "ΔS = Q / T, S = k_B · ln Ω",
+          "latex": "\\Delta S = \\frac{Q}{T}, \\quad S = k_B \\ln \\Omega",
+          "description": "Мера неупорядоченности системы (Ω — число микросостояний)",
+          "id": "builtin-7-8"
         }
       ]
     },
     {
-      "category": "Физика (Электродинамика)",
+      "category": "Физика (Электродинамика и Магнетизм)",
       "items": [
         {
           "name": "Закон Кулона",
           "formula": "F = k · (|q₁|·|q₂|) / r²",
-          "description": "Сила взаимодействия двух точечных зарядов"
+          "description": "Сила взаимодействия двух точечных зарядов",
+          "id": "builtin-8-0"
         },
         {
           "name": "Закон Ома для участка цепи",
           "formula": "I = U / R",
-          "description": "Сила тока (I), Напряжение (U), Сопротивление (R)"
+          "description": "Сила тока (I), Напряжение (U), Сопротивление (R)",
+          "id": "builtin-8-1"
         },
         {
           "name": "Закон Ома для полной цепи",
           "formula": "I = E / (R + r)",
-          "description": "E - ЭДС источника, r - внутреннее сопротивление источника"
+          "description": "E - ЭДС источника, r - внутреннее сопротивление источника",
+          "id": "builtin-8-2"
         },
         {
           "name": "Закон Джоуля-Ленца",
           "formula": "Q = I² · R · t",
-          "description": "Количество теплоты, выделяемое проводником с током"
+          "description": "Количество теплоты, выделяемое проводником с током",
+          "id": "builtin-8-3"
         },
         {
           "name": "Электроемкость плоского конденсатора",
           "formula": "C = (ε₀ · ε · S) / d",
-          "description": "Где d - расстояние между пластинами площадью S"
+          "description": "Где d - расстояние между пластинами площадью S",
+          "id": "builtin-8-4"
+        },
+        {
+          "name": "Потенциал поля и работа сил поля",
+          "formula": "φ = k·q/r, A = q·(φ₁ - φ₂)",
+          "latex": "\\varphi = k\\frac{q}{r}, \\quad A = q(\\varphi_1 - \\varphi_2)",
+          "description": "Связь электростатического потенциала и работы по переносу заряда",
+          "id": "builtin-8-5"
+        },
+        {
+          "name": "Энергия заряженного конденсатора",
+          "formula": "W = C·U²/2 = q²/(2C) = q·U/2",
+          "latex": "W = \\frac{CU^2}{2} = \\frac{q^2}{2C} = \\frac{qU}{2}",
+          "description": "Энергия электрического поля внутри конденсатора",
+          "id": "builtin-8-6"
+        },
+        {
+          "name": "Сопротивление проводника и мощность тока",
+          "formula": "R = ρ·l/S, P = I·U = I²·R = U²/R",
+          "latex": "R = \\rho\\frac{l}{S}, \\quad P = IU = I^2 R = \\frac{U^2}{R}",
+          "description": "Удельное сопротивление ρ, длина l, сечение S",
+          "id": "builtin-8-7"
+        },
+        {
+          "name": "Сила Лоренца и сила Ампера",
+          "formula": "F_Л = qvB·sinα, F_A = IlB·sinα",
+          "latex": "F_{\\text{Л}} = qvB\\sin\\alpha, \\quad F_{\\text{А}} = IlB\\sin\\alpha",
+          "description": "Действие магнитного поля на движущийся заряд и проводник с током",
+          "id": "builtin-8-8"
+        },
+        {
+          "name": "Магнитный поток и закон Фарадея",
+          "formula": "Φ = B·S·cosα, ε_и = -N·ΔΦ/Δt",
+          "latex": "\\Phi = BS\\cos\\alpha, \\quad \\varepsilon_{\\text{и}} = -N\\frac{\\Delta\\Phi}{\\Delta t}",
+          "description": "ЭДС электромагнитной индукции в контуре из N витков",
+          "id": "builtin-8-9"
+        },
+        {
+          "name": "Самоиндукция и энергия магнитного поля",
+          "formula": "ε_с = -L·ΔI/Δt, W_м = L·I²/2",
+          "latex": "\\varepsilon_{\\text{с}} = -L\\frac{\\Delta I}{\\Delta t}, \\quad W_{\\text{м}} = \\frac{LI^2}{2}",
+          "description": "L — индуктивность катушки (в Генри)",
+          "id": "builtin-8-10"
         }
       ]
     },
     {
-      "category": "Физика (Колебания и Волны)",
+      "category": "Физика (Колебания, Волны и Оптика)",
       "items": [
         {
           "name": "Период мат. маятника",
           "formula": "T = 2π√(L/g)",
-          "description": "Где L - длина нити"
+          "description": "Где L - длина нити",
+          "id": "builtin-9-0"
         },
         {
           "name": "Период пружинного маятника",
           "formula": "T = 2π√(m/k)",
-          "description": "Где k - жесткость пружины, m - масса груза"
+          "description": "Где k - жесткость пружины, m - масса груза",
+          "id": "builtin-9-1"
         },
         {
           "name": "Длина волны",
           "formula": "λ = v · T = v / ν",
-          "description": "Где ν (ню) - частота, v - скорость волны"
+          "description": "Где ν (ню) - частота, v - скорость волны",
+          "id": "builtin-9-2"
+        },
+        {
+          "name": "Уравнение гармонических колебаний",
+          "formula": "x = Xₘ·cos(ωt + φ₀), ω = √(k/m)",
+          "latex": "x = X_m \\cos(\\omega t + \\varphi_0), \\quad \\omega = \\sqrt{\\frac{k}{m}}",
+          "description": "Xₘ — амплитуда, ω — циклическая частота, φ₀ — начальная фаза",
+          "id": "builtin-9-3"
+        },
+        {
+          "name": "Формула Томсона (колебательный контур)",
+          "formula": "T = 2π√(L·C), ω = 1/√(L·C)",
+          "latex": "T = 2\\pi\\sqrt{LC}, \\quad \\omega = \\frac{1}{\\sqrt{LC}}",
+          "description": "Период и частота свободных электромагнитных колебаний",
+          "id": "builtin-9-4"
+        },
+        {
+          "name": "Закон преломления света (Снеллиуса)",
+          "formula": "n₁·sinα = n₂·sinγ, n = c / v",
+          "latex": "n_1\\sin\\alpha = n_2\\sin\\gamma, \\quad n = \\frac{c}{v}",
+          "description": "Оптическая плотность среды и угол преломления",
+          "id": "builtin-9-5"
+        },
+        {
+          "name": "Полное внутреннее отражение",
+          "formula": "sin α_пр = n₂ / n₁",
+          "latex": "\\sin\\alpha_{\\text{пр}} = \\frac{n_2}{n_1}",
+          "description": "Предельный угол при переходе из оптически более плотной среды (n₁ > n₂)",
+          "id": "builtin-9-6"
+        },
+        {
+          "name": "Формула тонкой линзы и увеличение",
+          "formula": "D = 1/F = 1/d + 1/f, Γ = f/d",
+          "latex": "D = \\frac{1}{F} = \\frac{1}{d} + \\frac{1}{f}, \\quad \\Gamma = \\frac{f}{d}",
+          "description": "D — оптическая сила (дптр), d — до предмета, f — до изображения",
+          "id": "builtin-9-7"
+        },
+        {
+          "name": "Дифракционная решётка",
+          "formula": "d · sinφ = k · λ",
+          "latex": "d\\sin\\varphi = k\\lambda",
+          "description": "Условие главных максимумов (d — период решётки, k — порядок спектра)",
+          "id": "builtin-9-8"
         }
       ]
     },
     {
-      "category": "Химия (Основы)",
+      "category": "Физика (Квантовая, Ядерная и СТО)",
+      "items": [
+        {
+          "name": "Энергия и импульс фотона",
+          "formula": "E = h·ν = h·c/λ, p = h/λ",
+          "latex": "E = h\\nu = \\frac{hc}{\\lambda}, \\quad p = \\frac{E}{c} = \\frac{h}{\\lambda}",
+          "description": "Постоянная Планка h ≈ 6.626 × 10⁻³⁴ Дж·с",
+          "id": "builtin-14-0"
+        },
+        {
+          "name": "Уравнение Эйнштейна для фотоэффекта",
+          "formula": "h·ν = A + E_k,max = A + e·U_з",
+          "latex": "h\\nu = A + E_{k,\\max} = A + eU_{\\text{з}}",
+          "description": "Красная граница фотоэффекта: ν₀ = A/h, λ₀ = hc/A",
+          "id": "builtin-14-1"
+        },
+        {
+          "name": "Постулаты Бора",
+          "formula": "h·ν = E₁ - E₂, m·vₙ·rₙ = n·h/(2π)",
+          "latex": "h\\nu = E_1 - E_2, \\quad m v_n r_n = n\\frac{h}{2\\pi}",
+          "description": "Квантование орбит электрона и излучение при переходах",
+          "id": "builtin-14-2"
+        },
+        {
+          "name": "Дефект массы и энергия связи ядра",
+          "formula": "Δm = Z·m_p + N·m_n - M_я, E_св = Δm·c²",
+          "latex": "\\Delta m = (Z m_p + N m_n) - M_{\\text{я}}, \\quad E_{\\text{св}} = \\Delta m\\,c^2",
+          "description": "В МэВ: E_св ≈ Δm(а.е.м.) · 931.5 МэВ",
+          "id": "builtin-14-3"
+        },
+        {
+          "name": "Закон радиоактивного распада",
+          "formula": "N = N₀ · 2^(-t / T₁/₂)",
+          "latex": "N(t) = N_0 \\cdot 2^{-t / T_{1/2}}",
+          "description": "Число нераспавшихся ядер через время t (T₁/₂ — период полураспада)",
+          "id": "builtin-14-4"
+        },
+        {
+          "name": "Эквивалентность массы и энергии (СТО)",
+          "formula": "E = m·c², ΔE = Δm·c²",
+          "latex": "E = mc^2, \\quad \\Delta E = \\Delta m\\,c^2",
+          "description": "c ≈ 3 × 10⁸ м/с — скорость света в вакууме",
+          "id": "builtin-14-5"
+        },
+        {
+          "name": "Релятивистское сокращение длины и замедление времени",
+          "formula": "l = l₀√(1 - v²/c²), t = t₀ / √(1 - v²/c²)",
+          "latex": "l = l_0\\sqrt{1 - \\frac{v^2}{c^2}}, \\quad t = \\frac{t_0}{\\sqrt{1 - v^2/c^2}}",
+          "description": "Эффекты специальной теории относительности при v ~ c",
+          "id": "builtin-14-6"
+        },
+        {
+          "name": "Релятивистское сложение скоростей",
+          "formula": "v = (v₁ + v₂) / (1 + v₁·v₂/c²)",
+          "latex": "v = \\frac{v_1 + v_2}{1 + \\frac{v_1 v_2}{c^2}}",
+          "description": "Результирующая скорость всегда не превышает c",
+          "id": "builtin-14-7"
+        },
+        {
+          "name": "Длина волны де Бройля и принцип Гейзенберга",
+          "formula": "λ = h / p, Δx · Δp ≥ ħ / 2",
+          "latex": "\\lambda = \\frac{h}{p}, \\quad \\Delta x \\cdot \\Delta p \\ge \\frac{\\hbar}{2}",
+          "description": "Корпускулярно-волновой дуализм и соотношение неопределённостей",
+          "id": "builtin-14-8"
+        }
+      ]
+    },
+    {
+      "category": "Химия (Общая и Физическая)",
       "items": [
         {
           "name": "Количество вещества",
           "formula": "n = m / M = V / Vₘ = N / Nₐ",
-          "description": "Vₘ = 22.4 л/моль (н.у.), Nₐ = 6.02 × 10²³"
+          "description": "Vₘ = 22.4 л/моль (н.у.), Nₐ = 6.02 × 10²³",
+          "id": "builtin-10-0"
         },
         {
           "name": "Массовая доля вещества",
           "formula": "ω = m(в-ва) / m(р-ра) · 100%",
-          "description": "Процентная концентрация в растворе"
+          "description": "Процентная концентрация в растворе",
+          "id": "builtin-10-1"
+        },
+        {
+          "name": "Молярная концентрация и закон разбавления",
+          "formula": "C = n / V, C₁·V₁ = C₂·V₂",
+          "latex": "C = \\frac{n}{V}, \\quad C_1 V_1 = C_2 V_2",
+          "description": "Число моль растворённого вещества в 1 литре раствора",
+          "id": "builtin-10-2"
+        },
+        {
+          "name": "Плотность газа и относительная плотность",
+          "formula": "ρ = M / Vₘ, D = M₁ / M₂",
+          "latex": "\\rho = \\frac{M}{V_m}, \\quad D = \\frac{M_1}{M_2}",
+          "description": "При нормальных условиях Vₘ = 22.4 л/моль",
+          "id": "builtin-10-3"
+        },
+        {
+          "name": "Водородный показатель (pH)",
+          "formula": "pH = -lg[H⁺], pH + pOH = 14",
+          "latex": "\\mathrm{pH} = -\\lg[\\mathrm{H}^+], \\quad \\mathrm{pH} + \\mathrm{pOH} = 14",
+          "description": "Для водных растворов при 25 °C (нейтральная среда pH = 7)",
+          "id": "builtin-10-4"
+        },
+        {
+          "name": "Уравнение Аррениуса",
+          "formula": "k = A · e^(-Eₐ / (R·T))",
+          "latex": "k = A \\, e^{-\\frac{E_a}{RT}}",
+          "description": "Зависимость константы скорости реакции от температуры T и энергии активации Eₐ",
+          "id": "builtin-10-5"
+        },
+        {
+          "name": "Свободная энергия Гиббса",
+          "formula": "ΔG = ΔH - T · ΔS",
+          "latex": "\\Delta G = \\Delta H - T\\,\\Delta S",
+          "description": "Самопроизвольность процесса: при ΔG < 0 реакция идёт сама",
+          "id": "builtin-10-6"
+        },
+        {
+          "name": "Уравнение Нернста",
+          "formula": "E = E° - (R·T / (n·F)) · ln Q",
+          "latex": "E = E^\\circ - \\frac{RT}{nF}\\ln Q",
+          "description": "Электродный потенциал в электрохимии (F ≈ 96485 Кл/моль)",
+          "id": "builtin-10-7"
+        },
+        {
+          "name": "Закон Фарадея (электролиз) и выход реакции",
+          "formula": "m = M·I·t / (n·F), η = m_практ / m_теор · 100%",
+          "latex": "m = \\frac{M I t}{n F}, \\quad \\eta = \\frac{m_{\\text{практ}}}{m_{\\text{теор}}} \\cdot 100\\%",
+          "description": "Масса вещества на электроде и практический выход продукта",
+          "id": "builtin-10-8"
+        }
+      ]
+    },
+    {
+      "category": "Информатика и Финансы",
+      "items": [
+        {
+          "name": "Формула Хартли",
+          "formula": "I = log₂ N",
+          "latex": "I = \\log_2 N",
+          "description": "Количество информации в сообщении о равновероятном выборе из N вариантов",
+          "id": "builtin-15-0"
+        },
+        {
+          "name": "Энтропия Шеннона",
+          "formula": "H = -∑ pᵢ · log₂ pᵢ",
+          "latex": "H = -\\sum_{i=1}^{n} p_i \\log_2 p_i",
+          "description": "Среднее количество информации на символ (в битах)",
+          "id": "builtin-15-1"
+        },
+        {
+          "name": "Закон Амдала",
+          "formula": "S = 1 / ((1 - p) + p / N)",
+          "latex": "S = \\frac{1}{(1 - p) + \\frac{p}{N}}",
+          "description": "Предел ускорения программы на N ядрах при распараллеливаемой доле p",
+          "id": "builtin-15-2"
+        },
+        {
+          "name": "Объём растрового изображения и звука",
+          "formula": "V_img = W · H · i, V_aud = f · i · t · k",
+          "latex": "V_{\\text{img}} = W \\cdot H \\cdot i, \\quad V_{\\text{aud}} = f \\cdot i \\cdot t \\cdot k",
+          "description": "W×H — пиксели, i — глубина цвета/разрядность, f — частота дискр., k — каналы",
+          "id": "builtin-15-3"
+        },
+        {
+          "name": "Сложные проценты",
+          "formula": "A = P · (1 + r / n)^(n·t)",
+          "latex": "A = P\\left(1 + \\frac{r}{n}\\right)^{nt}",
+          "description": "P — вклад, r — годовая ставка, n — начислений в год, t — лет",
+          "id": "builtin-15-4"
+        },
+        {
+          "name": "Непрерывное начисление процентов",
+          "formula": "A = P · e^(r·t)",
+          "latex": "A = P\\,e^{rt}",
+          "description": "Предел сложных процентов при n → ∞",
+          "id": "builtin-15-5"
         }
       ]
     }
@@ -273,32 +1056,77 @@
         {
           "name": "Quadratic Equation",
           "formula": "ax² + bx + c = 0",
-          "description": "Roots: x = (-b ± √D) / 2a, where Discriminant D = b² - 4ac"
+          "description": "Roots: x = (-b ± √D) / 2a, where Discriminant D = b² - 4ac",
+          "id": "builtin-0-0"
         },
         {
           "name": "Vieta's Formulas",
           "formula": "x₁ + x₂ = -p, x₁·x₂ = q",
-          "description": "For monic quadratic equation x² + px + q = 0"
+          "description": "For monic quadratic equation x² + px + q = 0",
+          "id": "builtin-0-1"
         },
         {
           "name": "Difference of Squares",
           "formula": "a² - b² = (a - b)(a + b)",
-          "description": "Short multiplication formula"
+          "description": "Short multiplication formula",
+          "id": "builtin-0-2"
         },
         {
           "name": "Square of Sum",
           "formula": "(a + b)² = a² + 2ab + b²",
-          "description": "Short multiplication formula"
+          "description": "Short multiplication formula",
+          "id": "builtin-0-3"
         },
         {
           "name": "Arithmetic Progression",
           "formula": "Sₙ = (a₁ + aₙ) / 2 · n",
-          "description": "Sum of n terms of AP"
+          "description": "Sum of n terms of AP",
+          "id": "builtin-0-4"
         },
         {
           "name": "Geometric Progression",
           "formula": "S = b₁ / (1 - q)",
-          "description": "Sum of infinite geometric progression (|q| < 1)"
+          "description": "Sum of infinite geometric progression (|q| < 1)",
+          "id": "builtin-0-5"
+        },
+        {
+          "name": "Cube of Sum and Difference",
+          "formula": "(a ± b)³ = a³ ± 3a²b + 3ab² ± b³",
+          "description": "Third-degree binomial expansion",
+          "id": "builtin-0-6"
+        },
+        {
+          "name": "Sum and Difference of Cubes",
+          "formula": "a³ ± b³ = (a ± b)(a² ∓ ab + b²)",
+          "description": "Factoring sum and difference of cubes",
+          "id": "builtin-0-7"
+        },
+        {
+          "name": "Binomial Theorem",
+          "formula": "(a + b)ⁿ = ∑ C(n,k) · aⁿ⁻ᵏ · bᵏ",
+          "latex": "(a + b)^n = \\sum_{k=0}^{n} \\binom{n}{k} a^{n-k} b^k",
+          "description": "Expansion of (a + b)ⁿ for k from 0 to n",
+          "id": "builtin-0-8"
+        },
+        {
+          "name": "n-th Term of Arithmetic Progression",
+          "formula": "aₙ = a₁ + d · (n - 1)",
+          "description": "Where d is the common difference",
+          "id": "builtin-0-9"
+        },
+        {
+          "name": "n-th Term of Geometric Progression",
+          "formula": "bₙ = b₁ · q^(n - 1)",
+          "latex": "b_n = b_1 \\cdot q^{n-1}",
+          "description": "Where q is the common ratio",
+          "id": "builtin-0-10"
+        },
+        {
+          "name": "Sum of n Terms of Geometric Progression",
+          "formula": "Sₙ = b₁ · (qⁿ - 1) / (q - 1)",
+          "latex": "S_n = \\frac{b_1 (q^n - 1)}{q - 1}, \\quad q \\neq 1",
+          "description": "Finite geometric series sum for q ≠ 1",
+          "id": "builtin-0-11"
         }
       ]
     },
@@ -308,17 +1136,48 @@
         {
           "name": "Properties of Exponents",
           "formula": "aᵐ · aⁿ = aᵐ⁺ⁿ",
-          "description": "Bases remain, exponents are added"
+          "description": "Bases remain, exponents are added",
+          "id": "builtin-1-0"
         },
         {
           "name": "Logarithmic Identity",
           "formula": "a^(logₐ b) = b",
-          "description": "For a > 0, a ≠ 1, b > 0"
+          "description": "For a > 0, a ≠ 1, b > 0",
+          "id": "builtin-1-1"
         },
         {
           "name": "Sum of Logarithms",
           "formula": "logₐ(b) + logₐ(c) = logₐ(b · c)",
-          "description": "Logarithm of product equals sum of logarithms"
+          "description": "Logarithm of product equals sum of logarithms",
+          "id": "builtin-1-2"
+        },
+        {
+          "name": "Quotient and Power of a Power",
+          "formula": "aᵐ / aⁿ = aᵐ⁻ⁿ, (aᵐ)ⁿ = a^(m·n)",
+          "latex": "\\frac{a^m}{a^n} = a^{m-n}, \\quad (a^m)^n = a^{m \\cdot n}",
+          "description": "Fundamental exponent rules (a ≠ 0)",
+          "id": "builtin-1-3"
+        },
+        {
+          "name": "Difference of Logarithms",
+          "formula": "logₐ(b) - logₐ(c) = logₐ(b / c)",
+          "latex": "\\log_a b - \\log_a c = \\log_a \\frac{b}{c}",
+          "description": "Logarithm of a quotient for b > 0, c > 0",
+          "id": "builtin-1-4"
+        },
+        {
+          "name": "Logarithm Power Rule",
+          "formula": "logₐ(bᵏ) = k · logₐ(b)",
+          "latex": "\\log_a(b^k) = k \\cdot \\log_a b",
+          "description": "Exponent inside the logarithm moves out as a factor",
+          "id": "builtin-1-5"
+        },
+        {
+          "name": "Change of Base Formula",
+          "formula": "logₐ(b) = log_c(b) / log_c(a)",
+          "latex": "\\log_a b = \\frac{\\log_c b}{\\log_c a}",
+          "description": "Convert logarithm to base c (a, c > 0; a, c ≠ 1; b > 0)",
+          "id": "builtin-1-6"
         }
       ]
     },
@@ -328,67 +1187,401 @@
         {
           "name": "Trigonometric Identity",
           "formula": "sin²α + cos²α = 1",
-          "description": "Sum of squares of sine and cosine"
+          "description": "Sum of squares of sine and cosine",
+          "id": "builtin-2-0"
         },
         {
           "name": "Double Angle Sine",
           "formula": "sin(2α) = 2sinα · cosα",
-          "description": ""
+          "description": "Twice the product of sine and cosine",
+          "id": "builtin-2-1"
         },
         {
           "name": "Double Angle Cosine",
           "formula": "cos(2α) = cos²α - sin²α",
-          "description": ""
+          "description": "Also equals 2cos²α - 1 and 1 - 2sin²α",
+          "id": "builtin-2-2"
+        },
+        {
+          "name": "Tangent-Secant Identity",
+          "formula": "1 + tan²α = 1 / cos²α",
+          "latex": "1 + \\tan^2\\alpha = \\frac{1}{\\cos^2\\alpha}",
+          "description": "Derived from the Pythagorean identity (cos α ≠ 0)",
+          "id": "builtin-2-3"
+        },
+        {
+          "name": "Cotangent-Cosecant Identity",
+          "formula": "1 + cot²α = 1 / sin²α",
+          "latex": "1 + \\cot^2\\alpha = \\frac{1}{\\sin^2\\alpha}",
+          "description": "Derived from the Pythagorean identity (sin α ≠ 0)",
+          "id": "builtin-2-4"
+        },
+        {
+          "name": "Power-Reduction Formulas",
+          "formula": "sin²x = (1 - cos 2x)/2, cos²x = (1 + cos 2x)/2",
+          "latex": "\\sin^2 x = \\frac{1 - \\cos 2x}{2}, \\quad \\cos^2 x = \\frac{1 + \\cos 2x}{2}",
+          "description": "Essential for integrating squared sine and cosine",
+          "id": "builtin-2-5"
+        },
+        {
+          "name": "Sine Sum and Difference",
+          "formula": "sin(α ± β) = sinα·cosβ ± cosα·sinβ",
+          "latex": "\\sin(\\alpha \\pm \\beta) = \\sin\\alpha\\cos\\beta \\pm \\cos\\alpha\\sin\\beta",
+          "description": "Angle addition identity for sine",
+          "id": "builtin-2-6"
+        },
+        {
+          "name": "Cosine Sum and Difference",
+          "formula": "cos(α ± β) = cosα·cosβ ∓ sinα·sinβ",
+          "latex": "\\cos(\\alpha \\pm \\beta) = \\cos\\alpha\\cos\\beta \\mp \\sin\\alpha\\sin\\beta",
+          "description": "Angle addition identity for cosine",
+          "id": "builtin-2-7"
+        },
+        {
+          "name": "Product-to-Sum Identity",
+          "formula": "sinα·sinβ = (cos(α-β) - cos(α+β)) / 2",
+          "latex": "\\sin\\alpha\\sin\\beta = \\frac{1}{2}\\bigl(\\cos(\\alpha-\\beta) - \\cos(\\alpha+\\beta)\\bigr)",
+          "description": "Also: cosα·cosβ = ½(cos(α-β)+cos(α+β)), sinα·cosβ = ½(sin(α+β)+sin(α-β))",
+          "id": "builtin-2-8"
+        },
+        {
+          "name": "Law of Sines",
+          "formula": "a / sinα = b / sinβ = c / sinγ = 2R",
+          "latex": "\\frac{a}{\\sin\\alpha} = \\frac{b}{\\sin\\beta} = \\frac{c}{\\sin\\gamma} = 2R",
+          "description": "R is the circumradius of the triangle",
+          "id": "builtin-2-9"
+        },
+        {
+          "name": "Law of Cosines",
+          "formula": "c² = a² + b² - 2ab·cosγ",
+          "latex": "c^2 = a^2 + b^2 - 2ab\\cos\\gamma",
+          "description": "Generalization of the Pythagorean theorem",
+          "id": "builtin-2-10"
         }
       ]
     },
     {
-      "category": "Mathematics (Combinatorics)",
+      "category": "Mathematics (Combinatorics & Probability)",
       "items": [
         {
           "name": "Permutations",
           "formula": "Pₙ = n!",
-          "description": "Number of ways to order n distinct elements"
+          "description": "Number of ways to order n distinct elements",
+          "id": "builtin-3-0"
         },
         {
           "name": "Arrangements (Permutations of k from n)",
           "formula": "P(n,k) = n! / (n - k)!",
-          "description": "Ordered choice of k elements from n"
+          "description": "Ordered choice of k elements from n",
+          "id": "builtin-3-1"
         },
         {
           "name": "Combinations",
           "formula": "C(n,k) = n! / (k! · (n - k)!)",
-          "description": "Unordered choice of k elements from n"
+          "description": "Unordered choice of k elements from n",
+          "id": "builtin-3-2"
+        },
+        {
+          "name": "Classical Probability",
+          "formula": "P(A) = m / n",
+          "latex": "P(A) = \\frac{m}{n}",
+          "description": "Ratio of favorable outcomes m to total outcomes n",
+          "id": "builtin-3-3"
+        },
+        {
+          "name": "Bayes' Theorem",
+          "formula": "P(A|B) = P(B|A) · P(A) / P(B)",
+          "latex": "P(A\\mid B) = \\frac{P(B\\mid A)\\,P(A)}{P(B)}",
+          "description": "Updates probability of hypothesis A given evidence B",
+          "id": "builtin-3-4"
+        },
+        {
+          "name": "Bernoulli Trials (Binomial)",
+          "formula": "Pₙ(k) = C(n,k) · pᵏ · (1-p)ⁿ⁻ᵏ",
+          "latex": "P_n(k) = \\binom{n}{k} p^k (1-p)^{n-k}",
+          "description": "Probability of k successes in n independent trials",
+          "id": "builtin-3-5"
+        },
+        {
+          "name": "Expected Value and Variance",
+          "formula": "E[X] = ∑ xᵢpᵢ, Var(X) = E[X²] - (E[X])²",
+          "latex": "E[X] = \\sum x_i p_i, \\quad \\operatorname{Var}(X) = E[X^2] - (E[X])^2",
+          "description": "Mean and spread of a random variable",
+          "id": "builtin-3-6"
+        },
+        {
+          "name": "Normal (Gaussian) Distribution",
+          "formula": "f(x) = 1/(σ√(2π)) · e^(-(x-μ)²/(2σ²))",
+          "latex": "f(x) = \\frac{1}{\\sigma\\sqrt{2\\pi}} \\, e^{-\\frac{(x-\\mu)^2}{2\\sigma^2}}",
+          "description": "Probability density with mean μ and standard deviation σ",
+          "id": "builtin-3-7"
         }
       ]
     },
     {
-      "category": "Math (Geometry)",
+      "category": "Math (Geometry & Solid Geometry)",
       "items": [
         {
           "name": "Pythagorean Theorem",
           "formula": "c² = a² + b²",
-          "description": "Square of hypotenuse equals sum of squares of legs"
+          "description": "Square of hypotenuse equals sum of squares of legs",
+          "id": "builtin-4-0"
         },
         {
           "name": "Area of a Circle",
           "formula": "S = πR²",
-          "description": "Area via radius"
+          "description": "Area via radius",
+          "id": "builtin-4-1"
         },
         {
           "name": "Circumference",
           "formula": "L = 2πR = πd",
-          "description": "Length via radius R or diameter d"
+          "description": "Length via radius R or diameter d",
+          "id": "builtin-4-2"
         },
         {
           "name": "Area of a Triangle",
           "formula": "S = 1/2 · a · h",
-          "description": "Half the product of base and height"
+          "description": "Half the product of base and height",
+          "id": "builtin-4-3"
         },
         {
           "name": "Heron's Formula",
           "formula": "S = √(p(p-a)(p-b)(p-c))",
-          "description": "Area of triangle, p - semiperimeter (a+b+c)/2"
+          "description": "Area of triangle, p - semiperimeter (a+b+c)/2",
+          "id": "builtin-4-4"
+        },
+        {
+          "name": "Sphere Volume and Surface Area",
+          "formula": "V = 4/3 · πR³, S = 4πR²",
+          "latex": "V = \\frac{4}{3}\\pi R^3, \\quad S = 4\\pi R^2",
+          "description": "For a sphere of radius R",
+          "id": "builtin-4-5"
+        },
+        {
+          "name": "Cylinder and Cone Volume",
+          "formula": "V_cyl = πR²h, V_cone = 1/3 · πR²h",
+          "latex": "V_{\\text{cyl}} = \\pi R^2 h, \\quad V_{\\text{cone}} = \\frac{1}{3}\\pi R^2 h",
+          "description": "Base radius R and height h",
+          "id": "builtin-4-6"
+        },
+        {
+          "name": "Distance Formula and Circle Equation",
+          "formula": "d = √((x₂-x₁)² + (y₂-y₁)²), (x-a)² + (y-b)² = R²",
+          "latex": "d = \\sqrt{(x_2-x_1)^2 + (y_2-y_1)^2}, \\quad (x-a)^2 + (y-b)^2 = R^2",
+          "description": "2D analytic geometry",
+          "id": "builtin-4-7"
+        },
+        {
+          "name": "Dot Product of Vectors",
+          "formula": "a·b = |a||b|cosφ = x₁x₂ + y₁y₂ + z₁z₂",
+          "latex": "\\vec{a}\\cdot\\vec{b} = |\\vec{a}||\\vec{b}|\\cos\\varphi = x_1x_2 + y_1y_2 + z_1z_2",
+          "description": "Equals zero for orthogonal vectors",
+          "id": "builtin-4-8"
+        }
+      ]
+    },
+    {
+      "category": "Calculus (Derivatives)",
+      "items": [
+        {
+          "name": "Constant, Linear & Square Derivatives",
+          "formula": "(C)' = 0, (x)' = 1, (x²)' = 2x",
+          "latex": "(C)' = 0, \\quad (x)' = 1, \\quad (x^2)' = 2x",
+          "description": "Basic elementary derivatives",
+          "id": "builtin-11-0"
+        },
+        {
+          "name": "Power Rule",
+          "formula": "(x^α)' = α · x^(α-1)",
+          "latex": "(x^\\alpha)' = \\alpha x^{\\alpha - 1}",
+          "description": "Valid for any real exponent α",
+          "id": "builtin-11-1"
+        },
+        {
+          "name": "Derivatives of √x and 1/x",
+          "formula": "(√x)' = 1/(2√x), (1/x)' = -1/x²",
+          "latex": "(\\sqrt{x})' = \\frac{1}{2\\sqrt{x}}, \\quad \\left(\\frac{1}{x}\\right)' = -\\frac{1}{x^2}",
+          "description": "Special cases of the power rule (α = ½ and α = -1)",
+          "id": "builtin-11-2"
+        },
+        {
+          "name": "Exponential Derivatives",
+          "formula": "(aˣ)' = aˣ · ln a, (eˣ)' = eˣ",
+          "latex": "(a^x)' = a^x \\ln a, \\quad (e^x)' = e^x",
+          "description": "eˣ is its own derivative",
+          "id": "builtin-11-3"
+        },
+        {
+          "name": "Logarithmic Derivatives",
+          "formula": "(logₐ x)' = 1/(x · ln a), (ln x)' = 1/x",
+          "latex": "(\\log_a x)' = \\frac{1}{x \\ln a}, \\quad (\\ln x)' = \\frac{1}{x}",
+          "description": "For x > 0, a > 0, a ≠ 1",
+          "id": "builtin-11-4"
+        },
+        {
+          "name": "Sine & Cosine Derivatives",
+          "formula": "(sin x)' = cos x, (cos x)' = -sin x",
+          "latex": "(\\sin x)' = \\cos x, \\quad (\\cos x)' = -\\sin x",
+          "description": "Angle x in radians",
+          "id": "builtin-11-5"
+        },
+        {
+          "name": "Tangent & Cotangent Derivatives",
+          "formula": "(tan x)' = 1/cos²x, (cot x)' = -1/sin²x",
+          "latex": "(\\tan x)' = \\frac{1}{\\cos^2 x}, \\quad (\\cot x)' = -\\frac{1}{\\sin^2 x}",
+          "description": "Within each function's domain",
+          "id": "builtin-11-6"
+        },
+        {
+          "name": "Arcsine & Arccosine Derivatives",
+          "formula": "(arcsin x)' = 1/√(1-x²), (arccos x)' = -1/√(1-x²)",
+          "latex": "(\\arcsin x)' = \\frac{1}{\\sqrt{1-x^2}}, \\quad (\\arccos x)' = -\\frac{1}{\\sqrt{1-x^2}}",
+          "description": "For |x| < 1",
+          "id": "builtin-11-7"
+        },
+        {
+          "name": "Arctangent & Arccotangent Derivatives",
+          "formula": "(arctan x)' = 1/(1+x²), (arccot x)' = -1/(1+x²)",
+          "latex": "(\\arctan x)' = \\frac{1}{1+x^2}, \\quad (\\operatorname{arccot} x)' = -\\frac{1}{1+x^2}",
+          "description": "Defined for all real x",
+          "id": "builtin-11-8"
+        },
+        {
+          "name": "Sum & Product Rules",
+          "formula": "(u ± v)' = u' ± v', (u·v)' = u'v + u·v'",
+          "latex": "(u \\pm v)' = u' \\pm v', \\quad (u \\cdot v)' = u'v + uv'",
+          "description": "Linearity and Leibniz product rule",
+          "id": "builtin-11-9"
+        },
+        {
+          "name": "Quotient & Chain Rules",
+          "formula": "(u/v)' = (u'v - u·v')/v², (f(g(x)))' = f'(g(x))·g'(x)",
+          "latex": "\\left(\\frac{u}{v}\\right)' = \\frac{u'v - uv'}{v^2}, \\quad \\bigl(f(g(x))\\bigr)' = f'(g(x))\\cdot g'(x)",
+          "description": "Differentiating ratios and composite functions",
+          "id": "builtin-11-10"
+        }
+      ]
+    },
+    {
+      "category": "Calculus (Integrals)",
+      "items": [
+        {
+          "name": "Constant & Power Integrals",
+          "formula": "∫ k dx = kx + C, ∫ xⁿ dx = xⁿ⁺¹/(n+1) + C",
+          "latex": "\\int k\\,dx = kx + C, \\quad \\int x^n\\,dx = \\frac{x^{n+1}}{n+1} + C \\; (n \\neq -1)",
+          "description": "Fundamental antiderivative rules",
+          "id": "builtin-12-0"
+        },
+        {
+          "name": "Integrals of 1/x and 1/√x",
+          "formula": "∫ dx/x = ln|x| + C, ∫ dx/√x = 2√x + C",
+          "latex": "\\int \\frac{dx}{x} = \\ln|x| + C, \\quad \\int \\frac{dx}{\\sqrt{x}} = 2\\sqrt{x} + C",
+          "description": "Logarithmic case n = -1 and power -½",
+          "id": "builtin-12-1"
+        },
+        {
+          "name": "Exponential Integrals",
+          "formula": "∫ aˣ dx = aˣ / ln a + C, ∫ eˣ dx = eˣ + C",
+          "latex": "\\int a^x\\,dx = \\frac{a^x}{\\ln a} + C, \\quad \\int e^x\\,dx = e^x + C",
+          "description": "For a > 0, a ≠ 1",
+          "id": "builtin-12-2"
+        },
+        {
+          "name": "Sine & Cosine Integrals",
+          "formula": "∫ sin x dx = -cos x + C, ∫ cos x dx = sin x + C",
+          "latex": "\\int \\sin x\\,dx = -\\cos x + C, \\quad \\int \\cos x\\,dx = \\sin x + C",
+          "description": "Basic trigonometric antiderivatives",
+          "id": "builtin-12-3"
+        },
+        {
+          "name": "Integrals of 1/cos²x and 1/sin²x",
+          "formula": "∫ dx/cos²x = tan x + C, ∫ dx/sin²x = -cot x + C",
+          "latex": "\\int \\frac{dx}{\\cos^2 x} = \\tan x + C, \\quad \\int \\frac{dx}{\\sin^2 x} = -\\cot x + C",
+          "description": "Inverse of tangent and cotangent derivatives",
+          "id": "builtin-12-4"
+        },
+        {
+          "name": "Integrals of 1/sin x and 1/cos x",
+          "formula": "∫ dx/sin x = ln|tan(x/2)| + C, ∫ dx/cos x = ln|tan(x/2 + π/4)| + C",
+          "latex": "\\int \\frac{dx}{\\sin x} = \\ln\\left|\\tan\\frac{x}{2}\\right| + C, \\quad \\int \\frac{dx}{\\cos x} = \\ln\\left|\\tan\\left(\\frac{x}{2}+\\frac{\\pi}{4}\\right)\\right| + C",
+          "description": "Cosecant and secant integrals via half-angle tangent",
+          "id": "builtin-12-5"
+        },
+        {
+          "name": "Integrals with Square Roots",
+          "formula": "∫ dx/√(a²-x²) = arcsin(x/a) + C, ∫ dx/√(x²±a²) = ln|x+√(x²±a²)| + C",
+          "latex": "\\int \\frac{dx}{\\sqrt{a^2-x^2}} = \\arcsin\\frac{x}{a} + C, \\quad \\int \\frac{dx}{\\sqrt{x^2\\pm a^2}} = \\ln\\left|x+\\sqrt{x^2\\pm a^2}\\right| + C",
+          "description": "Standard inverse-sine and hyperbolic-log integrals (a > 0)",
+          "id": "builtin-12-6"
+        },
+        {
+          "name": "Rational Quadratic Integrals",
+          "formula": "∫ dx/(x²+a²) = (1/a)arctan(x/a)+C, ∫ dx/(x²-a²) = (1/2a)ln|(x-a)/(x+a)|+C",
+          "latex": "\\int \\frac{dx}{x^2+a^2} = \\frac{1}{a}\\arctan\\frac{x}{a}+C, \\quad \\int \\frac{dx}{x^2-a^2} = \\frac{1}{2a}\\ln\\left|\\frac{x-a}{x+a}\\right|+C",
+          "description": "For a² - x² in denominator: (1/2a)·ln|(a+x)/(a-x)| + C",
+          "id": "builtin-12-7"
+        },
+        {
+          "name": "Hyperbolic Integrals",
+          "formula": "∫ sinh x dx = cosh x + C, ∫ cosh x dx = sinh x + C",
+          "latex": "\\int \\sinh x\\,dx = \\cosh x + C, \\quad \\int \\cosh x\\,dx = \\sinh x + C",
+          "description": "Also: ∫ dx/cosh²x = tanh x + C, ∫ dx/sinh²x = -coth x + C",
+          "id": "builtin-12-8"
+        },
+        {
+          "name": "Integration by Parts & Newton–Leibniz",
+          "formula": "∫ u dv = uv - ∫ v du, ∫_a^b f(x) dx = F(b) - F(a)",
+          "latex": "\\int u\\,dv = uv - \\int v\\,du, \\quad \\int_a^b f(x)\\,dx = F(b) - F(a)",
+          "description": "Fundamental theorem of calculus and integration by parts",
+          "id": "builtin-12-9"
+        }
+      ]
+    },
+    {
+      "category": "Higher Math (Limits, Series & Complex)",
+      "items": [
+        {
+          "name": "Notable Limits",
+          "formula": "lim(x→0) sin(x)/x = 1, lim(x→∞) (1 + 1/x)ˣ = e",
+          "latex": "\\lim_{x\\to 0} \\frac{\\sin x}{x} = 1, \\quad \\lim_{x\\to \\infty} \\left(1 + \\frac{1}{x}\\right)^x = e",
+          "description": "Two foundational limits of calculus (e ≈ 2.71828)",
+          "id": "builtin-13-0"
+        },
+        {
+          "name": "L'Hôpital's Rule",
+          "formula": "lim f(x)/g(x) = lim f'(x)/g'(x)",
+          "latex": "\\lim_{x\\to a} \\frac{f(x)}{g(x)} = \\lim_{x\\to a} \\frac{f'(x)}{g'(x)}",
+          "description": "For 0/0 and ∞/∞ indeterminate forms",
+          "id": "builtin-13-1"
+        },
+        {
+          "name": "Maclaurin Series (eˣ, sin x)",
+          "formula": "eˣ = ∑ xⁿ/n!, sin x = x - x³/3! + x⁵/5! - ...",
+          "latex": "e^x = \\sum_{n=0}^{\\infty} \\frac{x^n}{n!}, \\quad \\sin x = \\sum_{n=0}^{\\infty} \\frac{(-1)^n x^{2n+1}}{(2n+1)!}",
+          "description": "Power series expansion around zero",
+          "id": "builtin-13-2"
+        },
+        {
+          "name": "Euler's Formula & Identity",
+          "formula": "e^(iφ) = cos φ + i·sin φ, e^(iπ) + 1 = 0",
+          "latex": "e^{i\\varphi} = \\cos\\varphi + i\\sin\\varphi, \\quad e^{i\\pi} + 1 = 0",
+          "description": "Connects complex exponentials with trigonometry",
+          "id": "builtin-13-3"
+        },
+        {
+          "name": "De Moivre's Formula",
+          "formula": "(r(cos φ + i·sin φ))ⁿ = rⁿ(cos nφ + i·sin nφ)",
+          "latex": "\\bigl(r(\\cos\\varphi + i\\sin\\varphi)\\bigr)^n = r^n(\\cos n\\varphi + i\\sin n\\varphi)",
+          "description": "Raising a complex number to the n-th power",
+          "id": "builtin-13-4"
+        },
+        {
+          "name": "2×2 Matrix Determinant",
+          "formula": "det(A) = a·d - b·c",
+          "latex": "\\det \\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix} = ad - bc",
+          "description": "Matrix is invertible iff det(A) ≠ 0",
+          "id": "builtin-13-5"
         }
       ]
     },
@@ -398,137 +1591,511 @@
         {
           "name": "Newton's Second Law",
           "formula": "F = m · a",
-          "description": "Force equals mass times acceleration (векторная сумма всех сил)"
+          "description": "Force equals mass times acceleration (vector sum of all forces)",
+          "id": "builtin-5-0"
         },
         {
           "name": "Law of Universal Gravitation",
           "formula": "F = G · (m₁ · m₂) / r²",
-          "description": "Gravitational constant G ≈ 6.67 × 10⁻¹¹ Н·м²/кг²"
+          "description": "Gravitational constant G ≈ 6.67 × 10⁻¹¹ N·m²/kg²",
+          "id": "builtin-5-1"
         },
         {
           "name": "Gravitational Acceleration",
           "formula": "g = G · M / R²",
-          "description": "On surface of planet of mass M и радиусом R"
+          "description": "On surface of planet of mass M and radius R",
+          "id": "builtin-5-2"
         },
         {
           "name": "Distance in Uniform Acceleration",
           "formula": "S = v₀t + (a·t²)/2",
-          "description": "Where v₀ - initial velocity, a - acceleration, t - time"
+          "description": "Where v₀ - initial velocity, a - acceleration, t - time",
+          "id": "builtin-5-3"
         },
         {
           "name": "Centripetal Acceleration",
           "formula": "a = v² / R = ω²R",
-          "description": "Acceleration in uniform circular motion"
+          "description": "Acceleration in uniform circular motion",
+          "id": "builtin-5-4"
+        },
+        {
+          "name": "Velocity & Timeless Kinematics",
+          "formula": "v = v₀ ± at, v² - v₀² = ±2aS",
+          "latex": "v = v_0 \\pm at, \\quad v^2 - v_0^2 = \\pm 2aS",
+          "description": "Uniformly accelerated linear motion",
+          "id": "builtin-5-5"
+        },
+        {
+          "name": "Angular & Linear Velocity",
+          "formula": "ω = 2π/T = 2πν, v = ω·R",
+          "latex": "\\omega = \\frac{2\\pi}{T} = 2\\pi\\nu, \\quad v = \\omega R",
+          "description": "Circular motion of radius R with period T and frequency ν",
+          "id": "builtin-5-6"
+        },
+        {
+          "name": "Friction & Hooke's Law",
+          "formula": "F_f = μ·N, F_s = -k·Δx",
+          "latex": "F_f = \\mu N, \\quad F_s = -k\\Delta x",
+          "description": "μ — friction coefficient, N — normal force, k — spring constant",
+          "id": "builtin-5-7"
+        },
+        {
+          "name": "First Cosmic (Orbital) Velocity",
+          "formula": "v₁ = √(G·M / R) ≈ 7.9 km/s",
+          "latex": "v_1 = \\sqrt{\\frac{GM}{R}} = \\sqrt{gR} \\approx 7.9\\text{ km/s}",
+          "description": "Minimum velocity for a low circular Earth orbit",
+          "id": "builtin-5-8"
+        },
+        {
+          "name": "Torque",
+          "formula": "τ = F · d",
+          "latex": "\\tau = F \\cdot d",
+          "description": "Product of force magnitude and lever arm d",
+          "id": "builtin-5-9"
         }
       ]
     },
     {
-      "category": "Physics (Energy & Momentum)",
+      "category": "Physics (Energy, Momentum & Fluid Mechanics)",
       "items": [
         {
           "name": "Kinetic Energy",
           "formula": "Eₖ = (m · v²) / 2",
-          "description": "Energy of moving body"
+          "description": "Energy of moving body",
+          "id": "builtin-6-0"
         },
         {
           "name": "Potential Energy",
           "formula": "Eₚ = m · g · h",
-          "description": "Energy of body raised to height h"
+          "description": "Energy of body raised to height h",
+          "id": "builtin-6-1"
         },
         {
           "name": "Law of Conservation of Momentum",
           "formula": "p₁ + p₂ = const",
-          "description": "m₁v₁ + m₂v₂ before = m₁v₁' + m₂v₂' after interaction"
+          "description": "m₁v₁ + m₂v₂ before = m₁v₁' + m₂v₂' after interaction",
+          "id": "builtin-6-2"
         },
         {
           "name": "Work of a Force",
           "formula": "A = F · S · cos(α)",
-          "description": "Work during body displacement by distance S"
+          "description": "Work during body displacement by distance S",
+          "id": "builtin-6-3"
+        },
+        {
+          "name": "Impulse & Power",
+          "formula": "F·Δt = Δp, P = W / Δt",
+          "latex": "\\vec{F}\\,\\Delta t = \\Delta\\vec{p}, \\quad P = \\frac{W}{\\Delta t}",
+          "description": "Impulse-momentum theorem and rate of doing work",
+          "id": "builtin-6-4"
+        },
+        {
+          "name": "Pressure & Hydrostatic Pressure",
+          "formula": "p = F / S, p = ρ·g·h",
+          "latex": "p = \\frac{F}{S}, \\quad p = \\rho g h",
+          "description": "Surface pressure and fluid column pressure at depth h",
+          "id": "builtin-6-5"
+        },
+        {
+          "name": "Buoyancy (Archimedes) & Communicating Vessels",
+          "formula": "F_b = ρ_f · g · V_sub, h₁/h₂ = ρ₂/ρ₁",
+          "latex": "F_b = \\rho_f g V_{\\text{sub}}, \\quad \\frac{h_1}{h_2} = \\frac{\\rho_2}{\\rho_1}",
+          "description": "Upward buoyant force for submerged volume V_sub",
+          "id": "builtin-6-6"
+        },
+        {
+          "name": "Bernoulli's Equation",
+          "formula": "p + (ρ·v²)/2 + ρ·g·h = const",
+          "latex": "p + \\frac{\\rho v^2}{2} + \\rho g h = \\text{const}",
+          "description": "Energy conservation along a streamline of ideal fluid",
+          "id": "builtin-6-7"
         }
       ]
     },
     {
-      "category": "Physics (Thermodynamics)",
+      "category": "Physics (Molecular Physics & Thermodynamics)",
       "items": [
         {
           "name": "Ideal Gas Law",
           "formula": "P · V = (m/M) · R · T = ν · R · T",
-          "description": "Equation of state of ideal gas"
+          "description": "Equation of state of ideal gas",
+          "id": "builtin-7-0"
         },
         {
           "name": "Heat (Heating)",
           "formula": "Q = c · m · ΔT",
-          "description": "Specific heat capacity c"
+          "description": "Specific heat capacity c",
+          "id": "builtin-7-1"
         },
         {
           "name": "Ideal Heat Engine (Efficiency)",
           "formula": "η = (T₁ - T₂) / T₁",
-          "description": "Carnot cycle. T₁ - heater temp, T₂ - cooler temp"
+          "description": "Carnot cycle. T₁ - heater temp, T₂ - cooler temp",
+          "id": "builtin-7-2"
+        },
+        {
+          "name": "Kinetic Theory Pressure & Mean Energy",
+          "formula": "p = 1/3·n·m₀·v² = n·k·T, E_avg = 3/2·k·T",
+          "latex": "p = \\frac{1}{3} n m_0 v_{\\text{rms}}^2 = n k T, \\quad E_{\\text{avg}} = \\frac{3}{2} k T",
+          "description": "Boltzmann constant k ≈ 1.38 × 10⁻²³ J/K",
+          "id": "builtin-7-3"
+        },
+        {
+          "name": "RMS Molecular Speed",
+          "formula": "v_rms = √(3kT / m₀) = √(3RT / M)",
+          "latex": "v_{\\text{rms}} = \\sqrt{\\frac{3kT}{m_0}} = \\sqrt{\\frac{3RT}{M}}",
+          "description": "Root-mean-square speed of gas molecules",
+          "id": "builtin-7-4"
+        },
+        {
+          "name": "Internal Energy of Monatomic Gas",
+          "formula": "U = 3/2 · ν·R·T = 3/2 · p·V",
+          "latex": "U = \\frac{3}{2}\\nu R T = \\frac{3}{2} p V",
+          "description": "Change in energy: ΔU = 3/2 · νRΔT",
+          "id": "builtin-7-5"
+        },
+        {
+          "name": "First Law of Thermodynamics & Gas Work",
+          "formula": "Q = ΔU + W, W = p · ΔV",
+          "latex": "Q = \\Delta U + W, \\quad W = p\\,\\Delta V",
+          "description": "Work done by gas in an isobaric process (p = const)",
+          "id": "builtin-7-6"
+        },
+        {
+          "name": "Latent Heat of Fusion & Vaporization",
+          "formula": "Q = λ·m, Q = L·m",
+          "description": "Phase transition heat without temperature change",
+          "id": "builtin-7-7"
+        },
+        {
+          "name": "Entropy (Clausius & Boltzmann)",
+          "formula": "ΔS = Q / T, S = k_B · ln Ω",
+          "latex": "\\Delta S = \\frac{Q}{T}, \\quad S = k_B \\ln \\Omega",
+          "description": "Measure of disorder (Ω — number of microstates)",
+          "id": "builtin-7-8"
         }
       ]
     },
     {
-      "category": "Physics (Electrodynamics)",
+      "category": "Physics (Electrodynamics & Magnetism)",
       "items": [
         {
           "name": "Coulomb's Law",
           "formula": "F = k · (|q₁|·|q₂|) / r²",
-          "description": "Interaction force of two point charges"
+          "description": "Interaction force of two point charges",
+          "id": "builtin-8-0"
         },
         {
           "name": "Ohm's Law (Section)",
           "formula": "I = U / R",
-          "description": "Current (I), Voltage (U), Resistance (R)"
+          "description": "Current (I), Voltage (U), Resistance (R)",
+          "id": "builtin-8-1"
         },
         {
           "name": "Ohm's Law (Complete Circuit)",
           "formula": "I = E / (R + r)",
-          "description": "E - EMF of source, r - internal resistance"
+          "description": "E - EMF of source, r - internal resistance",
+          "id": "builtin-8-2"
         },
         {
           "name": "Joule-Lenz Law",
           "formula": "Q = I² · R · t",
-          "description": "Heat released by conductive wire"
+          "description": "Heat released by conductive wire",
+          "id": "builtin-8-3"
         },
         {
           "name": "Capacitance of a Flat Capacitor",
           "formula": "C = (ε₀ · ε · S) / d",
-          "description": "Where d - distance between plates of area S"
+          "description": "Where d - distance between plates of area S",
+          "id": "builtin-8-4"
+        },
+        {
+          "name": "Electric Potential & Field Work",
+          "formula": "φ = k·q/r, W = q·(φ₁ - φ₂)",
+          "latex": "\\varphi = k\\frac{q}{r}, \\quad W = q(\\varphi_1 - \\varphi_2)",
+          "description": "Work done moving charge q between potentials φ₁ and φ₂",
+          "id": "builtin-8-5"
+        },
+        {
+          "name": "Capacitor Energy",
+          "formula": "W = C·U²/2 = q²/(2C) = q·U/2",
+          "latex": "W = \\frac{CU^2}{2} = \\frac{q^2}{2C} = \\frac{qU}{2}",
+          "description": "Energy stored in an electric field",
+          "id": "builtin-8-6"
+        },
+        {
+          "name": "Wire Resistance & Electric Power",
+          "formula": "R = ρ·l/S, P = I·U = I²·R = U²/R",
+          "latex": "R = \\rho\\frac{l}{S}, \\quad P = IU = I^2 R = \\frac{U^2}{R}",
+          "description": "Resistivity ρ, length l, cross-section area S",
+          "id": "builtin-8-7"
+        },
+        {
+          "name": "Lorentz Force & Ampère Force",
+          "formula": "F_L = qvB·sinα, F_A = IlB·sinα",
+          "latex": "F_L = qvB\\sin\\alpha, \\quad F_A = IlB\\sin\\alpha",
+          "description": "Magnetic force on a moving charge and a current-carrying wire",
+          "id": "builtin-8-8"
+        },
+        {
+          "name": "Magnetic Flux & Faraday's Law",
+          "formula": "Φ = B·S·cosα, ε = -N·ΔΦ/Δt",
+          "latex": "\\Phi = BS\\cos\\alpha, \\quad \\varepsilon = -N\\frac{\\Delta\\Phi}{\\Delta t}",
+          "description": "Induced EMF in a coil of N turns",
+          "id": "builtin-8-9"
+        },
+        {
+          "name": "Self-Induction & Magnetic Energy",
+          "formula": "ε_L = -L·ΔI/Δt, W_m = L·I²/2",
+          "latex": "\\varepsilon_L = -L\\frac{\\Delta I}{\\Delta t}, \\quad W_m = \\frac{LI^2}{2}",
+          "description": "L is inductance in Henries",
+          "id": "builtin-8-10"
         }
       ]
     },
     {
-      "category": "Physics (Waves & Oscillations)",
+      "category": "Physics (Oscillations, Waves & Optics)",
       "items": [
         {
           "name": "Period of a Simple Pendulum",
           "formula": "T = 2π√(L/g)",
-          "description": "Where L - thread length"
+          "description": "Where L - thread length",
+          "id": "builtin-9-0"
         },
         {
           "name": "Period of a Spring Pendulum",
           "formula": "T = 2π√(m/k)",
-          "description": "Where k - spring constant, m - mass"
+          "description": "Where k - spring constant, m - mass",
+          "id": "builtin-9-1"
         },
         {
           "name": "Wavelength",
           "formula": "λ = v · T = v / ν",
-          "description": "Where ν - frequency, v - wave speed"
+          "description": "Where ν - frequency, v - wave speed",
+          "id": "builtin-9-2"
+        },
+        {
+          "name": "Harmonic Oscillation Equation",
+          "formula": "x = Xₘ·cos(ωt + φ₀), ω = √(k/m)",
+          "latex": "x = X_m \\cos(\\omega t + \\varphi_0), \\quad \\omega = \\sqrt{\\frac{k}{m}}",
+          "description": "Xₘ — amplitude, ω — angular frequency, φ₀ — initial phase",
+          "id": "builtin-9-3"
+        },
+        {
+          "name": "Thomson LC Circuit Formula",
+          "formula": "T = 2π√(L·C), ω = 1/√(L·C)",
+          "latex": "T = 2\\pi\\sqrt{LC}, \\quad \\omega = \\frac{1}{\\sqrt{LC}}",
+          "description": "Period and angular frequency of an LC oscillator",
+          "id": "builtin-9-4"
+        },
+        {
+          "name": "Snell's Law & Refractive Index",
+          "formula": "n₁·sinα = n₂·sinγ, n = c / v",
+          "latex": "n_1\\sin\\alpha = n_2\\sin\\gamma, \\quad n = \\frac{c}{v}",
+          "description": "Light refraction across an interface",
+          "id": "builtin-9-5"
+        },
+        {
+          "name": "Total Internal Reflection",
+          "formula": "sin α_c = n₂ / n₁",
+          "latex": "\\sin\\alpha_c = \\frac{n_2}{n_1}",
+          "description": "Critical angle when going from denser to rarer medium (n₁ > n₂)",
+          "id": "builtin-9-6"
+        },
+        {
+          "name": "Thin Lens Equation & Magnification",
+          "formula": "D = 1/F = 1/d + 1/f, M = f/d",
+          "latex": "D = \\frac{1}{F} = \\frac{1}{d} + \\frac{1}{f}, \\quad M = \\frac{f}{d}",
+          "description": "Focal length F, object distance d, image distance f",
+          "id": "builtin-9-7"
+        },
+        {
+          "name": "Diffraction Grating",
+          "formula": "d · sinφ = k · λ",
+          "latex": "d\\sin\\varphi = k\\lambda",
+          "description": "Condition for principal maxima (grating spacing d, order k)",
+          "id": "builtin-9-8"
         }
       ]
     },
     {
-      "category": "Chemistry (Basics)",
+      "category": "Physics (Quantum, Nuclear & Relativity)",
+      "items": [
+        {
+          "name": "Photon Energy & Momentum",
+          "formula": "E = h·ν = h·c/λ, p = h/λ",
+          "latex": "E = h\\nu = \\frac{hc}{\\lambda}, \\quad p = \\frac{E}{c} = \\frac{h}{\\lambda}",
+          "description": "Planck constant h ≈ 6.626 × 10⁻³⁴ J·s",
+          "id": "builtin-14-0"
+        },
+        {
+          "name": "Einstein Photoelectric Equation",
+          "formula": "h·ν = Φ + E_k,max = Φ + e·V_s",
+          "latex": "h\\nu = \\Phi + E_{k,\\max} = \\Phi + eV_s",
+          "description": "Threshold frequency ν₀ = Φ/h, cutoff wavelength λ₀ = hc/Φ",
+          "id": "builtin-14-1"
+        },
+        {
+          "name": "Bohr Postulates",
+          "formula": "h·ν = E₁ - E₂, m·vₙ·rₙ = n·h/(2π)",
+          "latex": "h\\nu = E_1 - E_2, \\quad m v_n r_n = n\\frac{h}{2\\pi}",
+          "description": "Quantized angular momentum and atomic transitions",
+          "id": "builtin-14-2"
+        },
+        {
+          "name": "Mass Defect & Binding Energy",
+          "formula": "Δm = Z·m_p + N·m_n - M_nuc, E_b = Δm·c²",
+          "latex": "\\Delta m = (Z m_p + N m_n) - M_{\\text{nuc}}, \\quad E_b = \\Delta m\\,c^2",
+          "description": "In MeV: E_b ≈ Δm(u) · 931.5 MeV",
+          "id": "builtin-14-3"
+        },
+        {
+          "name": "Radioactive Decay Law",
+          "formula": "N = N₀ · 2^(-t / T₁/₂)",
+          "latex": "N(t) = N_0 \\cdot 2^{-t / T_{1/2}}",
+          "description": "Remaining nuclei after time t with half-life T₁/₂",
+          "id": "builtin-14-4"
+        },
+        {
+          "name": "Mass-Energy Equivalence (Relativity)",
+          "formula": "E = m·c², ΔE = Δm·c²",
+          "latex": "E = mc^2, \\quad \\Delta E = \\Delta m\\,c^2",
+          "description": "c ≈ 3 × 10⁸ m/s is the speed of light in vacuum",
+          "id": "builtin-14-5"
+        },
+        {
+          "name": "Length Contraction & Time Dilation",
+          "formula": "l = l₀√(1 - v²/c²), t = t₀ / √(1 - v²/c²)",
+          "latex": "l = l_0\\sqrt{1 - \\frac{v^2}{c^2}}, \\quad t = \\frac{t_0}{\\sqrt{1 - v^2/c^2}}",
+          "description": "Special relativity effects at velocities approaching c",
+          "id": "builtin-14-6"
+        },
+        {
+          "name": "Relativistic Velocity Addition",
+          "formula": "v = (v₁ + v₂) / (1 + v₁·v₂/c²)",
+          "latex": "v = \\frac{v_1 + v_2}{1 + \\frac{v_1 v_2}{c^2}}",
+          "description": "Combined speed never exceeds c",
+          "id": "builtin-14-7"
+        },
+        {
+          "name": "de Broglie Wavelength & Heisenberg Uncertainty",
+          "formula": "λ = h / p, Δx · Δp ≥ ħ / 2",
+          "latex": "\\lambda = \\frac{h}{p}, \\quad \\Delta x \\cdot \\Delta p \\ge \\frac{\\hbar}{2}",
+          "description": "Wave-particle duality and uncertainty principle",
+          "id": "builtin-14-8"
+        }
+      ]
+    },
+    {
+      "category": "Chemistry (General & Physical)",
       "items": [
         {
           "name": "Amount of Substance",
           "formula": "n = m / M = V / Vₘ = N / Nₐ",
-          "description": "Vₘ = 22.4 L/mol (STP), Nₐ = 6.02 × 10²³"
+          "description": "Vₘ = 22.4 L/mol (STP), Nₐ = 6.02 × 10²³",
+          "id": "builtin-10-0"
         },
         {
           "name": "Mass Fraction",
           "formula": "ω = m(substance) / m(solution) · 100%",
-          "description": "Percentage concentration in solution"
+          "description": "Percentage concentration in solution",
+          "id": "builtin-10-1"
+        },
+        {
+          "name": "Molarity & Dilution Law",
+          "formula": "C = n / V, C₁·V₁ = C₂·V₂",
+          "latex": "C = \\frac{n}{V}, \\quad C_1 V_1 = C_2 V_2",
+          "description": "Moles of solute per liter of solution",
+          "id": "builtin-10-2"
+        },
+        {
+          "name": "Gas Density & Relative Density",
+          "formula": "ρ = M / Vₘ, D = M₁ / M₂",
+          "latex": "\\rho = \\frac{M}{V_m}, \\quad D = \\frac{M_1}{M_2}",
+          "description": "At STP Vₘ = 22.4 L/mol",
+          "id": "builtin-10-3"
+        },
+        {
+          "name": "pH Scale & Water Autoionization",
+          "formula": "pH = -log₁₀[H⁺], pH + pOH = 14",
+          "latex": "\\mathrm{pH} = -\\log_{10}[\\mathrm{H}^+], \\quad \\mathrm{pH} + \\mathrm{pOH} = 14",
+          "description": "Aqueous solutions at 25 °C (neutral pH = 7)",
+          "id": "builtin-10-4"
+        },
+        {
+          "name": "Arrhenius Equation",
+          "formula": "k = A · e^(-Eₐ / (R·T))",
+          "latex": "k = A \\, e^{-\\frac{E_a}{RT}}",
+          "description": "Rate constant vs temperature T and activation energy Eₐ",
+          "id": "builtin-10-5"
+        },
+        {
+          "name": "Gibbs Free Energy",
+          "formula": "ΔG = ΔH - T · ΔS",
+          "latex": "\\Delta G = \\Delta H - T\\,\\Delta S",
+          "description": "Spontaneous process when ΔG < 0",
+          "id": "builtin-10-6"
+        },
+        {
+          "name": "Nernst Equation",
+          "formula": "E = E° - (R·T / (n·F)) · ln Q",
+          "latex": "E = E^\\circ - \\frac{RT}{nF}\\ln Q",
+          "description": "Electrochemical cell potential (F ≈ 96485 C/mol)",
+          "id": "builtin-10-7"
+        },
+        {
+          "name": "Faraday's Law of Electrolysis & Yield",
+          "formula": "m = M·I·t / (n·F), η = m_actual / m_theor · 100%",
+          "latex": "m = \\frac{M I t}{n F}, \\quad \\eta = \\frac{m_{\\text{actual}}}{m_{\\text{theor}}} \\cdot 100\\%",
+          "description": "Electrode mass deposited and reaction percent yield",
+          "id": "builtin-10-8"
+        }
+      ]
+    },
+    {
+      "category": "Computer Science & Finance",
+      "items": [
+        {
+          "name": "Hartley's Formula",
+          "formula": "I = log₂ N",
+          "latex": "I = \\log_2 N",
+          "description": "Information content of choosing 1 of N equiprobable outcomes",
+          "id": "builtin-15-0"
+        },
+        {
+          "name": "Shannon Entropy",
+          "formula": "H = -∑ pᵢ · log₂ pᵢ",
+          "latex": "H = -\\sum_{i=1}^{n} p_i \\log_2 p_i",
+          "description": "Average information per symbol in bits",
+          "id": "builtin-15-1"
+        },
+        {
+          "name": "Amdahl's Law",
+          "formula": "S = 1 / ((1 - p) + p / N)",
+          "latex": "S = \\frac{1}{(1 - p) + \\frac{p}{N}}",
+          "description": "Max parallel speedup on N cores for parallelizable fraction p",
+          "id": "builtin-15-2"
+        },
+        {
+          "name": "Bitmap Image & Audio Data Size",
+          "formula": "V_img = W · H · i, V_aud = f · i · t · k",
+          "latex": "V_{\\text{img}} = W \\cdot H \\cdot i, \\quad V_{\\text{aud}} = f \\cdot i \\cdot t \\cdot k",
+          "description": "W×H pixels, bit depth i, sample rate f, duration t, channels k",
+          "id": "builtin-15-3"
+        },
+        {
+          "name": "Compound Interest",
+          "formula": "A = P · (1 + r / n)^(n·t)",
+          "latex": "A = P\\left(1 + \\frac{r}{n}\\right)^{nt}",
+          "description": "Principal P, annual rate r, n compounds/year, t years",
+          "id": "builtin-15-4"
+        },
+        {
+          "name": "Continuous Compounding",
+          "formula": "A = P · e^(r·t)",
+          "latex": "A = P\\,e^{rt}",
+          "description": "Limit of compound interest as n → ∞",
+          "id": "builtin-15-5"
         }
       ]
     }

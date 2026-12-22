@@ -266,10 +266,11 @@ export function compressImage(file: File): Promise<string> {
         let width = img.width;
         let height = img.height;
 
-        const MAX_WIDTH = 800;
-        if (width > MAX_WIDTH) {
-          height = Math.round((height * MAX_WIDTH) / width);
-          width = MAX_WIDTH;
+        const MAX_DIM = 800;
+        if (width > MAX_DIM || height > MAX_DIM) {
+          const scale = Math.min(MAX_DIM / width, MAX_DIM / height);
+          width = Math.round(width * scale);
+          height = Math.round(height * scale);
         }
 
         canvas.width = width;
@@ -277,6 +278,10 @@ export function compressImage(file: File): Promise<string> {
         const ctx = canvas.getContext('2d');
         if (!ctx) return reject(new Error('No 2D canvas context'));
 
+        if (typeof ctx.fillRect === 'function') {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, width, height);
+        }
         ctx.drawImage(img, 0, 0, width, height);
         resolve(canvas.toDataURL('image/jpeg', 0.6));
       };

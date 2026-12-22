@@ -63,8 +63,8 @@ describe('Math & Science DLC Tools', () => {
     it('formats very small, very large, zero, and non-finite values cleanly', () => {
       expect(formatConvertedValue(0)).toBe('0');
       expect(formatConvertedValue(-0)).toBe('0');
-      expect(formatConvertedValue(Number.NaN)).toBe('0');
-      expect(formatConvertedValue(Number.POSITIVE_INFINITY)).toBe('0');
+      expect(formatConvertedValue(Number.NaN)).toBe('');
+      expect(formatConvertedValue(Number.POSITIVE_INFINITY)).toBe('∞');
       expect(formatConvertedValue(1 / 9460730472580800)).toBe('1.057e-16');
       expect(formatConvertedValue(1e12)).toBe('1000000000000');
       expect(formatConvertedValue(12.3456789)).toBe('12.345679');

@@ -64,7 +64,7 @@ const ALLOWED_STYLE_PROPERTIES = new Set([
 const SAFE_DATA_IMAGE_RE =
   /^data:image\/(png|jpe?g|gif|webp|bmp);base64,[a-z0-9+/=\s]+$/i;
 const UNSAFE_CSS_VALUE_RE =
-  /url\s*\(|expression\s*\(|javascript\s*:|-moz-binding|behavior\s*:/i;
+  /url\s*\(|image-set\s*\(|cross-fade\s*\(|element\s*\(|expression\s*\(|javascript\s*:|data\s*:|https?\s*:|-moz-binding|behavior\s*:/i;
 const SAFE_FONT_COLOR_RE = /^[#a-z0-9(),.\s%-]+$/i;
 const SAFE_FONT_SIZE_RE = /^[+-]?[a-z0-9.%\s]+$/i;
 const SAFE_FONT_FACE_RE = /^[a-z0-9\s,'"-]+$/i;

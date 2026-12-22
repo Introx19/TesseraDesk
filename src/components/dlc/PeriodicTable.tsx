@@ -22,6 +22,27 @@ const categoryKeys: Record<string, TranslationKey> = {
   'halogen': 'ptCatHalogen',
   'lanthanide': 'ptCatLanthanide',
   'actinide': 'ptCatActinide',
+  'unknown, probably transition metal': 'ptCatUnknownTransition',
+  'unknown, probably post-transition metal': 'ptCatUnknownPostTransition',
+  'unknown, probably metalloid': 'ptCatUnknownMetalloid',
+  'unknown, predicted to be noble gas': 'ptCatUnknownNobleGas',
+};
+
+const HALOGEN_NUMS = new Set([9, 17, 35, 53, 85, 117]);
+
+const matchesCategoryFilter = (
+  el: typeof elementsData[number],
+  activeCategory: string | null
+): boolean => {
+  if (!activeCategory) return true;
+  if (activeCategory === 'nonmetal') return el.cat.includes('nonmetal');
+  if (activeCategory === 'transition metal') {
+    return el.cat.includes('transition metal') && !el.cat.includes('post-transition metal');
+  }
+  if (activeCategory === 'halogen') {
+    return el.cat.includes('halogen') || HALOGEN_NUMS.has(el.num);
+  }
+  return el.cat.includes(activeCategory);
 };
 
 const translateCategory = (cat: string, lang: Lang): string => {
@@ -153,11 +174,7 @@ export default function PeriodicTable() {
       el.sym.toLowerCase().includes(q) ||
       el.name.toLowerCase().includes(q) ||
       (elementNamesRu[el.num] || '').toLowerCase().includes(q);
-    const matchesCategory =
-      !activeCategory ||
-      (activeCategory === 'nonmetal'
-        ? el.cat.includes('nonmetal')
-        : el.cat.includes(activeCategory));
+    const matchesCategory = matchesCategoryFilter(el, activeCategory);
     return matchesSearch && matchesCategory;
   };
 
@@ -171,12 +188,7 @@ export default function PeriodicTable() {
         el.sym.toLowerCase().includes(q) ||
         el.name.toLowerCase().includes(q) ||
         (elementNamesRu[el.num] || '').toLowerCase().includes(q);
-      const matchesCategory =
-        !activeCategory ||
-        (activeCategory === 'nonmetal'
-          ? el.cat.includes('nonmetal')
-          : el.cat.includes(activeCategory));
-      return matchesSearch && matchesCategory;
+      return matchesSearch && matchesCategoryFilter(el, activeCategory);
     }).length;
   }, [searchQuery, activeCategory]);
 
@@ -198,8 +210,8 @@ export default function PeriodicTable() {
     if (cat.includes('noble gas')) return 'rgba(156, 39, 176, 0.6)';
     if (cat.includes('alkali metal')) return 'rgba(244, 67, 54, 0.6)';
     if (cat.includes('alkaline earth metal')) return 'rgba(255, 152, 0, 0.6)';
-    if (cat.includes('transition metal')) return 'rgba(63, 81, 181, 0.6)';
     if (cat.includes('post-transition metal')) return 'rgba(0, 150, 136, 0.6)';
+    if (cat.includes('transition metal')) return 'rgba(63, 81, 181, 0.6)';
     if (cat.includes('metalloid')) return 'rgba(76, 175, 80, 0.6)';
     if (cat.includes('nonmetal')) return 'rgba(33, 150, 243, 0.6)';
     if (cat.includes('halogen')) return 'rgba(0, 188, 212, 0.6)';
@@ -354,13 +366,13 @@ export default function PeriodicTable() {
                 {selected.ion != null && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--glass-border)', paddingBottom: '4px' }}>
                     <span style={{ color: 'var(--text-muted)' }}>{t(lang, 'ptIonizationEnergy')}</span>
-                    <span style={{ fontWeight: 'bold' }}>{selected.ion} eV</span>
+                    <span style={{ fontWeight: 'bold' }}>{selected.ion} kJ/mol</span>
                   </div>
                 )}
                 {selected.affinity != null && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--glass-border)', paddingBottom: '4px' }}>
                     <span style={{ color: 'var(--text-muted)' }}>{t(lang, 'ptElectronAffinity')}</span>
-                    <span style={{ fontWeight: 'bold' }}>{selected.affinity} eV</span>
+                    <span style={{ fontWeight: 'bold' }}>{selected.affinity} kJ/mol</span>
                   </div>
                 )}
                 {selected.melt != null && (
@@ -378,7 +390,7 @@ export default function PeriodicTable() {
                 {selected.density != null && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--glass-border)', paddingBottom: '4px' }}>
                     <span style={{ color: 'var(--text-muted)' }}>{t(lang, 'ptDensity')}</span>
-                    <span style={{ fontWeight: 'bold' }}>{selected.density} g/cm³</span>
+                    <span style={{ fontWeight: 'bold' }}>{selected.density} {selected.phase?.toLowerCase() === 'gas' ? 'g/L' : 'g/cm³'}</span>
                   </div>
                 )}
                 {selected.discoverer && (

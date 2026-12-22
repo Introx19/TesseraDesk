@@ -10,6 +10,8 @@ import Formulas, {
   type FormulaItem,
 } from '../src/components/dlc/Formulas';
 import { translations } from '../src/i18n/texts';
+import katex from 'katex';
+import formulasData from '../src/components/dlc/formulas.json';
 
 let mockLanguage: 'en' | 'ru' = 'en';
 let mockIsSm = false;
@@ -112,6 +114,41 @@ describe('Formulas Pro Component & Helpers', () => {
 
       const builtInItem: FormulaItem = { name: 'Pythagoras', formula: 'a^2+b^2=c^2', description: 'desc' };
       expect(getFormulaId(builtInItem)).toBe('Pythagoras');
+    });
+
+    it('renderFormulaHtml prefers explicit latex when provided', () => {
+      const html = renderFormulaHtml('fallback', '\\int_a^b f(x)\\,dx = F(b) - F(a)');
+      expect(html).toContain('katex');
+      expect(html).not.toContain('fallback');
+    });
+
+    it('validates all ru and en formulas.json entries have matching IDs and valid KaTeX', () => {
+      const ru = formulasData.ru as Array<{ category: string; items: FormulaItem[] }>;
+      const en = formulasData.en as Array<{ category: string; items: FormulaItem[] }>;
+      expect(ru.length).toBe(en.length);
+      expect(ru.length).toBeGreaterThanOrEqual(16);
+
+      const seenRu = new Set<string>();
+      const seenEn = new Set<string>();
+
+      ru.forEach((ruCat, catIdx) => {
+        const enCat = en[catIdx];
+        expect(ruCat.items.length).toBe(enCat.items.length);
+        ruCat.items.forEach((ruItem, itemIdx) => {
+          const enItem = enCat.items[itemIdx];
+          expect(ruItem.id).toBeTruthy();
+          expect(enItem.id).toBe(ruItem.id);
+          expect(seenRu.has(ruItem.id!)).toBe(false);
+          expect(seenEn.has(enItem.id!)).toBe(false);
+          seenRu.add(ruItem.id!);
+          seenEn.add(enItem.id!);
+
+          const ruLatex = ruItem.latex?.trim() || formulaToLatex(ruItem.formula);
+          const enLatex = enItem.latex?.trim() || formulaToLatex(enItem.formula);
+          expect(() => katex.renderToString(ruLatex, { throwOnError: true })).not.toThrow();
+          expect(() => katex.renderToString(enLatex, { throwOnError: true })).not.toThrow();
+        });
+      });
     });
   });
 

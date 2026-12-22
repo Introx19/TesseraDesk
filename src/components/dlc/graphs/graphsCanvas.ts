@@ -16,23 +16,33 @@ export interface RenderGraphsCanvasParams {
   hoverTangent: HoverTangent | null;
 }
 
+function gcd(a: number, b: number): number {
+  let x = Math.abs(a);
+  let y = Math.abs(b);
+  while (y !== 0) {
+    const t = y;
+    y = x % y;
+    x = t;
+  }
+  return x;
+}
+
 function formatAxisNumber(num: number, isX: boolean, hasTrig: boolean): string {
   if (Math.abs(num) < 1e-10) return '0';
 
   if (isX && hasTrig) {
     const piMult = num / Math.PI;
-    const roundDec = Math.round(piMult * 12) / 12;
-    if (Math.abs(piMult - roundDec) < 0.01) {
-      if (roundDec === 1) return 'π';
-      if (roundDec === -1) return '-π';
-      if (roundDec === 0.5) return 'π/2';
-      if (roundDec === -0.5) return '-π/2';
-      if (roundDec === 0.25) return 'π/4';
-      if (roundDec === -0.25) return '-π/4';
-      if (roundDec % 1 === 0) return `${roundDec}π`;
-      const d = Math.round(1 / Math.abs(roundDec % 1));
-      const n = Math.abs(Math.round(roundDec * d));
-      if (n > 0) return `${roundDec < 0 ? '-' : ''}${n === 1 ? '' : n}π/${d}`;
+    const k = Math.round(piMult * 12);
+    if (k !== 0 && Math.abs(piMult - k / 12) < 0.01) {
+      const g = gcd(Math.abs(k), 12);
+      const n = k / g;
+      const d = 12 / g;
+      const sign = n < 0 ? '-' : '';
+      const absN = Math.abs(n);
+      if (d === 1) {
+        return `${sign}${absN === 1 ? '' : absN}π`;
+      }
+      return `${sign}${absN === 1 ? '' : absN}π/${d}`;
     }
   }
   return parseFloat(num.toFixed(10)).toString();
@@ -61,9 +71,11 @@ export function renderGraphsCanvas({
     const rect = wrapper.getBoundingClientRect();
     w = rect.width;
     h = rect.height;
-    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
+    const targetW = Math.round(w * dpr);
+    const targetH = Math.round(h * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
@@ -223,34 +235,36 @@ export function renderGraphsCanvas({
       if (!isNaN(a) && !isNaN(b) && a !== b) {
         const startXBound = Math.min(a, b);
         const endXBound = Math.max(a, b);
-        const pxStart = centerX + startXBound * scale;
-        const pxEnd = centerX + endXBound * scale;
+        const pxStart = Math.max(0, Math.min(w, centerX + startXBound * scale));
+        const pxEnd = Math.max(0, Math.min(w, centerX + endXBound * scale));
 
-        ctx.save?.();
-        ctx.beginPath();
-        ctx.moveTo(pxStart, centerY);
+        if (pxEnd > pxStart) {
+          ctx.save?.();
+          ctx.beginPath();
+          ctx.moveTo(pxStart, centerY);
 
-        const intStep = 2;
-        for (let px = pxStart; px <= pxEnd; px += intStep) {
-          const mx = (px - centerX) / scale;
-          try {
-            const my = eq.compiled.evaluate({ ...evalScope, x: mx });
-            if (typeof my === 'number' && isFinite(my)) {
-              const py = centerY - (my * scale);
-              ctx.lineTo(px, py);
+          const intStep = 2;
+          for (let px = pxStart; px <= pxEnd; px += intStep) {
+            const mx = (px - centerX) / scale;
+            try {
+              const my = eq.compiled.evaluate({ ...evalScope, x: mx });
+              if (typeof my === 'number' && isFinite(my)) {
+                const py = centerY - (my * scale);
+                ctx.lineTo(px, py);
+              }
+            } catch {
+              // Ignore domain errors in integral shading
             }
-          } catch {
-            // Ignore domain errors in integral shading
           }
+          ctx.lineTo(pxEnd, centerY);
+          ctx.closePath?.();
+          ctx.fillStyle = colorToRgba(eq.color, 0.28);
+          ctx.fill?.();
+          ctx.strokeStyle = eq.color;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.restore?.();
         }
-        ctx.lineTo(pxEnd, centerY);
-        ctx.closePath?.();
-        ctx.fillStyle = colorToRgba(eq.color, 0.28);
-        ctx.fill?.();
-        ctx.strokeStyle = eq.color;
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        ctx.restore?.();
       }
     }
 
@@ -269,7 +283,13 @@ export function renderGraphsCanvas({
     let first = true;
     for (let i = 0; i < points.length; i++) {
       const pt = points[i];
-      if (first || (i > 0 && pt.px - points[i - 1].px > step * 2)) {
+      const prev = i > 0 ? points[i - 1] : null;
+      if (
+        first ||
+        !prev ||
+        pt.px - prev.px > step * 2 ||
+        Math.abs(pt.py - prev.py) > h * 1.5
+      ) {
         ctx.moveTo(pt.px, pt.py);
         first = false;
       } else {

@@ -6,7 +6,7 @@ import type { AiTextResponse, AnalyzeTextRequest, HumanizeTextRequest } from '..
 const require = createRequire(import.meta.url);
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.6-flash';
-export const DEFAULT_TIMEOUT_MS = 12_000;
+export const DEFAULT_TIMEOUT_MS = 35_000;
 export const DEFAULT_RETRY_DELAY_MS = 200;
 
 export const FALLBACK_MODELS = [
@@ -291,7 +291,7 @@ export function sanitizeHumanizedText(text: string): string {
     return usuallyCount <= 3 ? match : '';
   });
   cleaned = cleaned.replace(/\b(Think about [\w\s]+ for a second[,.]?)/gi, '');
-  cleaned = cleaned.replace(/\b(Then the (?:nineties|eighties|seventies|sixties|forties|thirties|twenty[- ]twenties|early \d{4}s?) hit[,.]?)/gi, 'By the $1,');
+  cleaned = cleaned.replace(/(?:Then the )((?:nineties|eighties|seventies|sixties|forties|thirties|twenty[- ]twenties|early \d{4}s?)) hit[,.]?/gi, 'By the $1,');
   cleaned = cleaned.replace(/\b([A-Z][\w\s]+ completely changed because of this( too)?[,.]?)/gi, '');
   cleaned = cleaned.replace(/\b(All that utility comes with [\w\s]+[,.]?)/gi, '');
   cleaned = cleaned.replace(/\b(What started as [\w\s]+ (roadblock|puzzle|problem) (grew|turned|evolved) into)/gi, 'That');
@@ -475,12 +475,16 @@ export async function analyzeTextCore(
     };
   }
 
-  const { context, useWebSearch } = request;
+  const { context, useWebSearch, language = 'ru', model = DEFAULT_GEMINI_MODEL } = request;
+  const langInstruction =
+    language === 'en'
+      ? 'CRITICAL REQUIREMENT: Write the entire analysis, headings, and explanations in English language!'
+      : 'CRITICAL REQUIREMENT: Write the entire analysis, headings, and explanations in Russian language!';
   try {
     const prompt = `You are an expert AI detector, literary editor, and academic writing critic.
 Analyze the following text with extreme depth and accuracy.
 
-CRITICAL REQUIREMENT: Write the entire analysis, headings, and explanations in Russian language!
+${langInstruction}
 
 Text Context / Target Schema (Provided by author):
 ${context ? `"${context}"` : 'None specified (General analysis)'}
@@ -497,7 +501,7 @@ ${text}`;
     const response = await callModelWithFallback({
       client,
       prompt,
-      preferredModel: DEFAULT_GEMINI_MODEL,
+      preferredModel: model,
       useWebSearch,
       isHumanizing: false,
       timeoutMs: options.timeoutMs,

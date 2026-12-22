@@ -48,6 +48,7 @@ export interface RegexMatch {
 export interface RegexOutput {
   matches: RegexMatch[];
   capped: boolean;
+  error?: string;
 }
 
 export const MAX_REGEX_MATCHES = 500;
@@ -286,7 +287,8 @@ export function parseUrlInput(input: string): ParsedUrl | null {
 }
 
 export function decodeJwtToken(token: string): string {
-  const parts = token.split('.');
+  const normalized = token.trim().replace(/^Bearer\s+/i, '');
+  const parts = normalized.split('.');
   if (parts.length !== 3) throw new Error('Invalid JWT format');
 
   const decodeBase64Url = (str: string) => {
@@ -328,8 +330,8 @@ export function evaluateRegex(pattern: string, flags: string, testStr: string): 
       if (m) matches.push({ match: m[0], index: m.index });
     }
     return { matches, capped };
-  } catch {
-    return { matches: [], capped: false };
+  } catch (err: unknown) {
+    return { matches: [], capped: false, error: getErrorMessage(err) };
   }
 }
 
@@ -342,7 +344,7 @@ export function hexToHsl(hex: string): string {
   const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
   if (!result) return '';
   const r = parseInt(result[1], 16) / 255;
-  const g = parseInt(result[1], 16) / 255;
+  const g = parseInt(result[2], 16) / 255;
   const b = parseInt(result[3], 16) / 255;
   const max = Math.max(r, g, b);
   const min = Math.min(r, g, b);

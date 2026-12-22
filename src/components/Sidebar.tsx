@@ -30,15 +30,18 @@ const Sidebar: React.FC<SidebarProps> = ({
   openToolOption, toggleMini, toggleCompact, takeScreenshot, openPaint,
   isOpaque, setIsOpaque
 }) => {
-  const { language, activeTools, pinnedTools, pinnedOrder, updateSettings, dndMode, bgOpacity } = useSettings();
+  const { language, activeTools, extendedMode, pinnedTools, pinnedOrder, updateSettings, dndMode, bgOpacity } = useSettings();
   
   const [dragOverTarget, setDragOverTarget] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const dragStarted = useRef<boolean>(false);
 
-  const isToolActive = (id: string): boolean =>
-    Object.prototype.hasOwnProperty.call(activeTools, id) &&
-    activeTools[id as keyof typeof activeTools];
+  const isToolActive = (id: string): boolean => {
+    if (id === 'wallpaper') return false;
+    if (id === 'numismatics' && !extendedMode) return false;
+    return Object.prototype.hasOwnProperty.call(activeTools, id) &&
+      activeTools[id as keyof typeof activeTools];
+  };
 
   const [showOpacitySlider, setShowOpacitySlider] = useState(false);
   const opacityMenuRef = useRef<HTMLDivElement>(null);
@@ -59,6 +62,13 @@ const Sidebar: React.FC<SidebarProps> = ({
     };
   }, []);
 
+  const navKeyDown = (action: () => void) => (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      action();
+    }
+  };
+
   return (
     <div 
       className={`sidebar ${isCompact ? 'compact-sidebar' : ''} ${miniAnimating ? 'mini-animating' : ''}`} 
@@ -77,7 +87,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       onDrop={(e) => {
         e.preventDefault();
         const toolId = e.dataTransfer.getData('text/plain');
-        if (toolId && isToolActive(toolId)) {
+        if (toolId && (toolId.startsWith('plugin-') || isToolActive(toolId))) {
           if (!pinnedTools[toolId]) {
             updateSettings({
               pinnedTools: {
@@ -104,8 +114,17 @@ const Sidebar: React.FC<SidebarProps> = ({
 
         <div
           id="nav-library"
+          role="button"
+          tabIndex={0}
           className={`nav-item ${activeTab === 'library' && !isCompact ? 'active' : ''}`}
           onClick={() => openToolOption('library')}
+          onAuxClick={(e) => {
+            if (e.button === 1) {
+              e.preventDefault();
+              window.electronAPI?.openToolWindow('library');
+            }
+          }}
+          onKeyDown={navKeyDown(() => openToolOption('library'))}
           title={t(language as Lang, 'dlcLibrary')}
           aria-label={t(language as Lang, 'dlcLibrary')}
         >
@@ -117,8 +136,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       <div className="custom-scrollbar" style={{ flex: 1, overflowY: isCompact ? 'hidden' : 'overlay', overflowX: 'hidden', display: 'flex', flexDirection: 'column', gap: '5px', width: '100%', alignItems: 'center' }}>
         {pinnedOrder.filter(id => id !== 'screenshot' && id !== 'paint').map(toolId => {
           const isPluginTool = toolId.startsWith('plugin-');
-          const isCreatorStudio = toolId === 'creatorStudio';
-          const isActiveTool = isPluginTool || isCreatorStudio || isToolActive(toolId);
+          const isActiveTool = isPluginTool || isToolActive(toolId);
           if (!isActiveTool || !pinnedTools[toolId]) return null;
 
           const isActive = activeTab === toolId && !isCompact;
@@ -149,8 +167,8 @@ const Sidebar: React.FC<SidebarProps> = ({
               case 'devTools': IconComponent = Terminal; title = t(language as Lang, 'dlc_devTools_name'); break;
               case 'autoclicker': IconComponent = MousePointerClick; title = t(language as Lang, 'autoclicker'); break;
               case 'numismatics': IconComponent = Coins; title = t(language as Lang, 'numismatics_title') || 'Numismatics'; break;
-              case 'humanTyper': IconComponent = Keyboard; title = 'Human Typer'; break;
-              case 'superHumanizer': IconComponent = Sparkles; title = 'Super Humanizer'; break;
+              case 'humanTyper': IconComponent = Keyboard; title = t(language as Lang, 'htTitle'); break;
+              case 'superHumanizer': IconComponent = Sparkles; title = t(language as Lang, 'shTitle'); break;
               case 'creatorStudio': IconComponent = Code2; title = t(language as Lang, 'creatorStudio'); break;
               case 'screenshot': IconComponent = Scissors; title = t(language as Lang, 'screenshot'); onClickAction = takeScreenshot; break;
               case 'paint': IconComponent = Palette; title = t(language as Lang, 'paint'); onClickAction = openPaint; break;
@@ -166,8 +184,17 @@ const Sidebar: React.FC<SidebarProps> = ({
               )}
               <div 
                 id={`nav-${toolId}`} 
+                role="button"
+                tabIndex={0}
                 className={`nav-item ${isActive ? 'active' : ''} ${draggingId === toolId ? 'dragging' : ''}`} 
                 onClick={onClickAction} 
+                onAuxClick={(e) => {
+                  if (e.button === 1 && toolId !== 'screenshot' && toolId !== 'paint') {
+                    e.preventDefault();
+                    window.electronAPI?.openToolWindow(toolId);
+                  }
+                }}
+                onKeyDown={navKeyDown(onClickAction)}
                 title={title}
                 aria-label={title}
                 draggable
@@ -203,7 +230,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   e.stopPropagation();
                   setDragOverTarget(null);
                   const sourceId = e.dataTransfer.getData('text/plain');
-                  const isSourceActive = sourceId.startsWith('plugin-') || sourceId === 'creatorStudio' || isToolActive(sourceId);
+                  const isSourceActive = sourceId.startsWith('plugin-') || isToolActive(sourceId);
                   if (sourceId && sourceId !== toolId && isSourceActive) {
                     const newOrder = [...pinnedOrder];
                     
@@ -245,8 +272,11 @@ const Sidebar: React.FC<SidebarProps> = ({
               <div key="screenshot" style={{ width: '100%', display: 'flex', justifyContent: 'center', flexShrink: 0 }}>
                 <div
                   id="nav-screenshot"
+                  role="button"
+                  tabIndex={0}
                   className={`nav-item ${(activeTab as string) === 'screenshot' ? 'active' : ''}`}
                   onClick={takeScreenshot}
+                  onKeyDown={navKeyDown(takeScreenshot)}
                   title={t(language as Lang, 'screenshot')}
                   aria-label={t(language as Lang, 'screenshot')}
                 >
@@ -258,8 +288,11 @@ const Sidebar: React.FC<SidebarProps> = ({
               <div key="paint" style={{ width: '100%', display: 'flex', justifyContent: 'center', flexShrink: 0 }}>
                 <div
                   id="nav-paint"
+                  role="button"
+                  tabIndex={0}
                   className={`nav-item ${(activeTab as string) === 'paint' ? 'active' : ''}`}
                   onClick={openPaint}
+                  onKeyDown={navKeyDown(openPaint)}
                   title={t(language as Lang, 'paint')}
                   aria-label={t(language as Lang, 'paint')}
                 >
@@ -275,9 +308,12 @@ const Sidebar: React.FC<SidebarProps> = ({
             <div style={{ width: '30px', height: '1px', background: 'var(--glass-border)', margin: '5px 0' }}></div>
             <div
               id="nav-dnd"
+              role="button"
+              tabIndex={0}
               className={`nav-item ${dndMode ? 'active' : ''}`}
               style={{ flexShrink: 0 }}
               onClick={() => updateSettings({ dndMode: !dndMode })}
+              onKeyDown={navKeyDown(() => updateSettings({ dndMode: !dndMode }))}
               title={dndMode ? t(language as Lang, 'dndOn') : t(language as Lang, 'dndOff')}
               aria-label={dndMode ? t(language as Lang, 'dndOn') : t(language as Lang, 'dndOff')}
             >
@@ -287,8 +323,11 @@ const Sidebar: React.FC<SidebarProps> = ({
             <div style={{ position: 'relative' }}>
               <div 
                 id="nav-opacity"
+                role="button"
+                tabIndex={0}
                 className={`nav-item ${isOpaque ? 'active' : ''}`} 
                 onClick={() => setIsOpaque(!isOpaque)} 
+                onKeyDown={navKeyDown(() => setIsOpaque(!isOpaque))}
                 onContextMenu={(e) => { e.preventDefault(); setShowOpacitySlider(!showOpacitySlider); }}
                 title={t(language as Lang, 'opacity')}
                 aria-label={t(language as Lang, 'opacity')}
@@ -322,9 +361,12 @@ const Sidebar: React.FC<SidebarProps> = ({
             
             <div
               id="nav-settings"
+              role="button"
+              tabIndex={0}
               className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`}
               style={{ flexShrink: 0 }}
               onClick={() => openToolOption('settings')}
+              onKeyDown={navKeyDown(() => openToolOption('settings'))}
               title={t(language as Lang, 'settings')}
               aria-label={t(language as Lang, 'settings')}
             >

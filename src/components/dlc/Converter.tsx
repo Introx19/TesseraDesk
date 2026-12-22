@@ -286,6 +286,17 @@ const Dropdown = ({
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [coords, setCoords] = useState({ top: 0, left: 0, width: 0 });
 
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open]);
+
   const handleOpen = () => {
     if (containerRef.current) {
       const rect = containerRef.current.getBoundingClientRect();
@@ -303,8 +314,11 @@ const Dropdown = ({
 
   return (
     <div style={{ position: 'relative', flex: 1 }} ref={containerRef}>
-      <div
+      <button
+        type="button"
         className="task-input"
+        aria-haspopup="listbox"
+        aria-expanded={open}
         style={{
           display: 'flex',
           justifyContent: 'space-between',
@@ -312,17 +326,20 @@ const Dropdown = ({
           cursor: 'pointer',
           height: '100%',
           minHeight: '42px',
+          width: '100%',
+          textAlign: 'left',
         }}
         onClick={() => (open ? setOpen(false) : handleOpen())}
       >
         <span>{options[value]?.name?.[lang] || options[value]?.name?.en || t(lang, 'convSelectTarget')}</span>
         <span style={{ fontSize: '0.8em', color: 'var(--accent)' }}>▼</span>
-      </div>
+      </button>
 
       {open && (
         <>
           <div style={{ position: 'fixed', inset: 0, zIndex: 99998 }} onClick={() => setOpen(false)} />
           <div
+            role="listbox"
             style={{
               position: 'fixed',
               top: coords.top,
@@ -338,13 +355,20 @@ const Dropdown = ({
             }}
           >
             {Object.entries(options).map(([k, v]) => (
-              <div
+              <button
                 key={k}
+                type="button"
+                role="option"
+                aria-selected={k === value}
                 style={{
+                  display: 'block',
+                  width: '100%',
+                  textAlign: 'left',
+                  border: 'none',
                   padding: '10px 15px',
                   cursor: 'pointer',
                   background: k === value ? 'var(--accent)' : 'transparent',
-                  color: k === value ? '#000' : 'var(--text-main)',
+                  color: k === value ? 'var(--on-accent)' : 'var(--text-main)',
                   fontWeight: k === value ? 'bold' : 'normal',
                 }}
                 onClick={() => {
@@ -359,7 +383,7 @@ const Dropdown = ({
                 }}
               >
                 {v.name[lang] || v.name.en}
-              </div>
+              </button>
             ))}
           </div>
         </>
@@ -379,7 +403,10 @@ const formatValue = (val: string) => {
 
 // eslint-disable-next-line react-refresh/only-export-components -- Co-exports pure formatting helper for unit testing
 export const formatConvertedValue = (res: number): string => {
-  if (!Number.isFinite(res) || res === 0) return '0';
+  if (Number.isNaN(res)) return '';
+  if (res === Infinity) return '∞';
+  if (res === -Infinity) return '-∞';
+  if (res === 0) return '0';
   if (Math.abs(res) < 1e-4 || Math.abs(res) >= 1e12) {
     return Number(res.toPrecision(6)).toString();
   }
@@ -521,11 +548,17 @@ const Converter: React.FC = () => {
 
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const manualFetchControllerRef = useRef<AbortController | null>(null);
+  const manualTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
       if (copyTimeoutRef.current) {
         clearTimeout(copyTimeoutRef.current);
+      }
+      manualFetchControllerRef.current?.abort();
+      if (manualTimeoutRef.current) {
+        clearTimeout(manualTimeoutRef.current);
       }
     };
   }, []);
@@ -571,11 +604,27 @@ const Converter: React.FC = () => {
         setIsOfflineCache(true);
       }
     } finally {
-      if (!signal?.aborted && isManual) {
+      if (isManual) {
         setIsRefreshingRates(false);
       }
     }
   }, []);
+
+  const handleManualRefresh = () => {
+    manualFetchControllerRef.current?.abort();
+    if (manualTimeoutRef.current) clearTimeout(manualTimeoutRef.current);
+    const controller = new AbortController();
+    manualFetchControllerRef.current = controller;
+    manualTimeoutRef.current = setTimeout(() => {
+      controller.abort();
+    }, 10000);
+    void fetchRates(controller.signal, true).finally(() => {
+      if (manualTimeoutRef.current) {
+        clearTimeout(manualTimeoutRef.current);
+        manualTimeoutRef.current = null;
+      }
+    });
+  };
 
   useEffect(() => {
     if (cat !== 'currency') return;
@@ -632,39 +681,37 @@ const Converter: React.FC = () => {
       }
     } else {
       const stripped = raw.replace(/,/g, '');
-      if (stripped === '' || /^-?\d*\.?\d*$/.test(stripped)) {
-        setVal1(formatValue(raw));
+      if (stripped === '' || /^-?\d*\.?\d*([eE][+-]?\d*)?$/.test(stripped)) {
+        setVal1(/[eE]/.test(stripped) ? stripped : formatValue(raw));
       }
     }
   };
 
   const handleTargetChange = (index: number, targetUnit: string, rawVal: string) => {
-    setEditingTarget({ index, value: rawVal });
-
     if (cat === 'base') {
-      if (isValidBaseString(rawVal, targetUnit)) {
-        const clean = rawVal.trim().replace(/\s+/g, '');
-        if (!clean || clean === '-') {
-          setVal1('');
-        } else {
-          const revVal = convertBase(clean, targetUnit, unit1);
-          if (revVal !== '') {
-            setVal1(revVal);
-          }
+      if (!isValidBaseString(rawVal, targetUnit)) return;
+      setEditingTarget({ index, value: rawVal });
+      const clean = rawVal.trim().replace(/\s+/g, '');
+      if (!clean || clean === '-') {
+        setVal1('');
+      } else {
+        const revVal = convertBase(clean, targetUnit, unit1);
+        if (revVal !== '') {
+          setVal1(revVal);
         }
       }
     } else {
       const stripped = rawVal.replace(/,/g, '');
-      if (stripped === '' || /^-?\d*\.?\d*$/.test(stripped)) {
-        if (stripped === '' || stripped === '-' || stripped === '.' || stripped === '-.') {
-          setVal1('');
-        } else {
-          const num = parseFloat(stripped);
-          if (!isNaN(num)) {
-            const revNum = convert(num, targetUnit, unit1, cat, rateInfo.rates);
-            const formatted = formatConvertedValue(revNum);
-            setVal1(/[eE]/.test(formatted) ? formatted : formatValue(formatted));
-          }
+      if (stripped !== '' && !/^-?\d*\.?\d*([eE][+-]?\d*)?$/.test(stripped)) return;
+      setEditingTarget({ index, value: rawVal });
+      if (stripped === '' || stripped === '-' || stripped === '.' || stripped === '-.') {
+        setVal1('');
+      } else if (!/[eE][+-]?$/.test(stripped)) {
+        const num = parseFloat(stripped);
+        if (!isNaN(num)) {
+          const revNum = convert(num, targetUnit, unit1, cat, rateInfo.rates);
+          const formatted = formatConvertedValue(revNum);
+          setVal1(/[eE]/.test(formatted) ? formatted : formatValue(formatted));
         }
       }
     }
@@ -709,6 +756,18 @@ const Converter: React.FC = () => {
     setCat(fav.cat);
     setUnit1(fav.unit1);
     setTargetUnits([fav.targetUnit]);
+    if (fav.cat === 'base') {
+      if (!isValidBaseString(val1, fav.unit1) || val1.includes('.')) {
+        setVal1('1');
+      } else if (fav.unit1 === 'hex') {
+        setVal1(val1.toUpperCase());
+      }
+    } else {
+      const stripped = val1.replace(/,/g, '');
+      if (stripped === '' || Number.isNaN(Number(stripped))) {
+        setVal1('1');
+      }
+    }
   };
 
   return (
@@ -744,7 +803,7 @@ const Converter: React.FC = () => {
             <button
               type="button"
               className="icon-btn"
-              onClick={() => void fetchRates(undefined, true)}
+              onClick={handleManualRefresh}
               disabled={isRefreshingRates}
               style={{
                 padding: '4px 8px',
@@ -818,7 +877,22 @@ const Converter: React.FC = () => {
             value={val1}
             onChange={handleVal1Change}
           />
-          <Dropdown value={unit1} options={units[cat]} onChange={setUnit1} lang={language} />
+          <Dropdown
+            value={unit1}
+            options={units[cat]}
+            onChange={(newUnit) => {
+              setEditingTarget(null);
+              setUnit1(newUnit);
+              if (cat === 'base') {
+                if (!isValidBaseString(val1, newUnit)) {
+                  setVal1('1');
+                } else if (newUnit === 'hex') {
+                  setVal1(val1.toUpperCase());
+                }
+              }
+            }}
+            lang={language}
+          />
         </div>
 
         {cat !== 'base' && (

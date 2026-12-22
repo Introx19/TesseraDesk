@@ -1,6 +1,5 @@
 export default async function handler(req, res) {
   // CORS headers
-  res.setHeader('Access-Control-Allow-Credentials', true);
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'OPTIONS,POST');
   res.setHeader(
@@ -23,18 +22,28 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Server configuration error' });
   }
 
+  const rawContent = req.body?.content;
+  if (typeof rawContent !== 'string' || rawContent.trim().length === 0 || rawContent.length > 2000) {
+    return res.status(400).json({ error: 'Invalid bug report content' });
+  }
+
+  const sanitizedContent = rawContent.replace(/@(everyone|here)/gi, '@\u200B$1');
+
   try {
     const response = await fetch(webhookUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify(req.body)
+      body: JSON.stringify({
+        content: sanitizedContent,
+        allowed_mentions: { parse: [] }
+      })
     });
 
-    res.status(response.status).send(await response.text());
+    res.status(response.ok ? 200 : 502).json({ ok: response.ok });
   } catch (error) {
     console.error('Fetch error:', error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ ok: false, error: 'Failed to submit bug report' });
   }
 }

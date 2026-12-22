@@ -33,7 +33,9 @@ interface MockCtxRecord {
 interface MockAudioRecord {
   src: string;
   volume: number;
+  currentTime: number;
   play: ReturnType<typeof vi.fn>;
+  pause: ReturnType<typeof vi.fn>;
 }
 
 function walkTsFiles(dir: string, out: string[] = []): string[] {
@@ -111,7 +113,9 @@ describe('sounds utility', () => {
       class MockAudio {
         src: string;
         volume = 1;
+        currentTime = 0;
         play = vi.fn().mockResolvedValue(undefined);
+        pause = vi.fn();
         constructor(src: string) {
           this.src = src;
           audioRecords.push(this);
@@ -244,16 +248,26 @@ describe('sounds utility', () => {
     expect(audioRecords[0].play).toHaveBeenCalledTimes(1);
   });
 
-  it('plays bundled 1.6.0 MP3 audio assets for bell and digital in playSoundEffect', () => {
+  it('plays bundled WAV audio assets for bell and digital in playSoundEffect', () => {
     playSoundEffect('bell', 50, false);
     playSoundEffect('digital', 80, false);
 
     expect(ctxRecords).toHaveLength(0);
     expect(audioRecords).toHaveLength(2);
-    expect(audioRecords[0].src).toContain('bell.mp3');
+    expect(audioRecords[0].src).toContain('bell.wav');
     expect(audioRecords[0].volume).toBeCloseTo(0.5);
-    expect(audioRecords[1].src).toContain('digital.mp3');
+    expect(audioRecords[1].src).toContain('digital.wav');
     expect(audioRecords[1].volume).toBeCloseTo(0.8);
+  });
+
+  it('pauses the previous Audio instance on rapid consecutive playSoundEffect calls', () => {
+    playSoundEffect('bell', 50, false);
+    playSoundEffect('digital', 70, false);
+
+    expect(audioRecords).toHaveLength(2);
+    expect(audioRecords[0].pause).toHaveBeenCalledTimes(1);
+    expect(audioRecords[0].currentTime).toBe(0);
+    expect(audioRecords[1].pause).not.toHaveBeenCalled();
   });
 
   it('has no mixkit.co references anywhere in src/', () => {

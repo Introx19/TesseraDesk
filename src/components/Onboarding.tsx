@@ -72,7 +72,7 @@ const STEPS_RU = [
     { 
       target: null, 
       title: 'Всё готово к работе!', 
-      text: '✔ Быстрый поиск (Ctrl+K): нажмите Ctrl+K в любом окне, чтобы мгновенно найти и открыть любой инструмент или плагин с клавиатуры (клавишу можно сменить в Настройках).\n✔ Открепление окон: нажмите на булавку или кликните СКМ по кнопке инструмента, чтобы открыть его в отдельном окне!\n✔ Мини-режим: сверните приложение в компактный квадратик 54×54 кнопкой вверху таскбара.' 
+      text: '✔ Быстрый поиск (Ctrl+K): нажмите Ctrl+K в любом окне, чтобы мгновенно найти и открыть любой инструмент или плагин с клавиатуры (клавишу можно сменить в Настройках).\n✔ Открепление окон: нажмите на иконку открепления (↗) в заголовке или кликните СКМ по кнопке инструмента, чтобы открыть его в отдельном окне!\n✔ Мини-режим: сверните приложение в компактный квадратик 54×54 кнопкой вверху таскбара.' 
     }
   ];
 
@@ -145,7 +145,7 @@ const STEPS_EN = [
     { 
       target: null, 
       title: 'You\'re Ready to Roll!', 
-      text: '✔ Quick Search (Ctrl+K): Press Ctrl+K anywhere in the app to jump to any tool or plugin from the keyboard (rebindable in Settings → Hotkeys).\n✔ Floating Windows: Click the pin icon or middle-click any sidebar button to detach it into an independent window!\n✔ Mini Mode: Collapse into a 54×54 mini-square widget anytime using the top chevron button.' 
+      text: '✔ Quick Search (Ctrl+K): Press Ctrl+K anywhere in the app to jump to any tool or plugin from the keyboard (rebindable in Settings → Hotkeys).\n✔ Floating Windows: Click the detach icon (↗) in the titlebar or middle-click any sidebar button to detach it into an independent window!\n✔ Mini Mode: Collapse into a 54×54 mini-square widget anytime using the top chevron button.' 
     }
   ];
 
@@ -171,30 +171,55 @@ export default function Onboarding() {
 
   useEffect(() => {
     document.querySelectorAll('.onboarding-highlight').forEach(el => el.classList.remove('onboarding-highlight'));
-    if (!langPicked || !currentStepInfo?.target) return;
-    // Small delay to allow react rendering
-    const timer = setTimeout(() => {
+    if (!isVisible || !langPicked || !currentStepInfo?.target) return;
+
+    const updateRect = () => {
       const el = document.getElementById(currentStepInfo.target!);
       if (el) {
         el.classList.add('onboarding-highlight');
         setTargetRect(el.getBoundingClientRect());
       } else {
-        // If element doesn't exist (e.g. disabled tool), skip to next
         if (step < steps.length - 1) {
           setStep(s => s + 1);
         }
         setTargetRect(null);
       }
-    }, 50);
+    };
+
+    // Small delay to allow react rendering
+    const timer = setTimeout(updateRect, 50);
+    window.addEventListener('resize', updateRect);
     return () => {
       clearTimeout(timer);
+      window.removeEventListener('resize', updateRect);
       document.querySelectorAll('.onboarding-highlight').forEach(el => el.classList.remove('onboarding-highlight'));
     };
-  }, [step, langPicked, currentStepInfo, steps.length]);
+  }, [isVisible, step, langPicked, currentStepInfo, steps.length]);
+
+  useEffect(() => {
+    if (!isVisible) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        document.querySelectorAll('.onboarding-highlight').forEach(el => el.classList.remove('onboarding-highlight'));
+        localStorage.setItem('tesseradesk-tutorial-seen', 'true');
+        setIsVisible(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isVisible]);
 
   if (!isVisible) return null;
 
   const activeTargetRect = langPicked && currentStepInfo?.target ? targetRect : null;
+  const cardWidth = Math.min(380, window.innerWidth - 24);
+  const clampedTop = activeTargetRect
+    ? Math.min(Math.max(12, activeTargetRect.top - 20), Math.max(12, window.innerHeight - 340))
+    : null;
+  const clampedLeft = activeTargetRect
+    ? Math.min(Math.max(12, activeTargetRect.right + 20), Math.max(12, window.innerWidth - cardWidth - 12))
+    : null;
 
   const close = () => {
     document.querySelectorAll('.onboarding-highlight').forEach(el => el.classList.remove('onboarding-highlight'));
@@ -224,7 +249,7 @@ export default function Onboarding() {
       )}
       {!langPicked ? (
         <div style={{
-          background: 'var(--bg-main)', width: '380px', padding: '25px', borderRadius: '16px',
+          background: 'var(--bg-main)', width: `${cardWidth}px`, maxWidth: 'calc(100vw - 24px)', padding: '25px', borderRadius: '16px',
           border: '1px solid var(--glass-border)', textAlign: 'center', boxShadow: '0 0 50px rgba(0,0,0,0.5)'
         }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -259,15 +284,15 @@ export default function Onboarding() {
       ) : (
         <div style={{
           position: activeTargetRect ? 'absolute' : 'relative',
-          top: activeTargetRect ? Math.min(Math.max(20, activeTargetRect.top - 20), window.innerHeight - 340) : 'auto',
-          left: activeTargetRect ? activeTargetRect.right + 20 : 'auto',
-          background: 'var(--bg-main)', width: '380px', padding: '22px', borderRadius: '14px',
+          top: clampedTop !== null ? clampedTop : 'auto',
+          left: clampedLeft !== null ? clampedLeft : 'auto',
+          background: 'var(--bg-main)', width: `${cardWidth}px`, maxWidth: 'calc(100vw - 24px)', padding: '22px', borderRadius: '14px',
           border: '1px solid var(--accent)', textAlign: 'left', 
           boxShadow: '0 12px 48px rgba(0,0,0,0.7), 0 0 0 1px var(--accent-glow)',
           transition: 'all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)'
         }}>
-          {activeTargetRect && (
-            <div style={{ position: 'absolute', left: '-25px', top: Math.max(15, activeTargetRect.top - Math.min(Math.max(20, activeTargetRect.top - 20), window.innerHeight - 340) + 6), color: 'var(--accent)' }}>
+          {activeTargetRect && clampedTop !== null && (
+            <div style={{ position: 'absolute', left: '-25px', top: Math.max(15, activeTargetRect.top - clampedTop + 6), color: 'var(--accent)' }}>
               <ArrowLeft size={30} fill="currentColor" />
             </div>
           )}

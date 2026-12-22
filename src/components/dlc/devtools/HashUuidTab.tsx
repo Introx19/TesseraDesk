@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { t, type Lang } from '../../../i18n/texts';
 import { getErrorMessage } from './devtoolsHelpers';
@@ -31,6 +32,8 @@ export default function HashUuidTab({
   copiedKey,
   onCopy,
 }: HashUuidTabProps) {
+  const [lengthInput, setLengthInput] = useState<string | null>(null);
+
   const generateUUID = () => setHashOutput(crypto.randomUUID());
 
   const generateHash = async (algo: string) => {
@@ -51,11 +54,14 @@ export default function HashUuidTab({
     const symbols = '!@#$%^&*()_+-=[]{}|;:,.<>?';
     const chars = passwordSymbols ? letters + digits + symbols : letters + digits;
     const len = Math.max(8, Math.min(64, Number(passwordLength) || 16));
-    const randomBuffer = new Uint32Array(len);
-    crypto.getRandomValues(randomBuffer);
+    const maxValid = Math.floor(0x100000000 / chars.length) * chars.length;
+    const randomBuffer = new Uint32Array(1);
     let pwd = '';
-    for (let i = 0; i < len; i++) {
-      pwd += chars[randomBuffer[i] % chars.length];
+    while (pwd.length < len) {
+      crypto.getRandomValues(randomBuffer);
+      if (randomBuffer[0] < maxValid) {
+        pwd += chars[randomBuffer[0] % chars.length];
+      }
     }
     setHashOutput(pwd);
   };
@@ -99,15 +105,36 @@ export default function HashUuidTab({
             min={8}
             max={64}
             value={passwordLength}
-            onChange={(e) => setPasswordLength(Number(e.target.value))}
+            onChange={(e) => {
+              setLengthInput(null);
+              setPasswordLength(Number(e.target.value));
+            }}
             style={{ width: '100px' }}
           />
           <input
             type="number"
             min={8}
             max={64}
-            value={passwordLength}
-            onChange={(e) => setPasswordLength(Math.max(8, Math.min(64, Number(e.target.value))))}
+            value={lengthInput !== null ? lengthInput : passwordLength}
+            onFocus={() => setLengthInput(String(passwordLength))}
+            onChange={(e) => {
+              const raw = e.target.value;
+              setLengthInput(raw);
+              const parsed = Number(raw);
+              if (raw !== '' && Number.isFinite(parsed) && parsed >= 8 && parsed <= 64) {
+                setPasswordLength(Math.round(parsed));
+              }
+            }}
+            onBlur={() => {
+              if (lengthInput !== null) {
+                const parsed = Number(lengthInput);
+                const clamped = Number.isFinite(parsed)
+                  ? Math.max(8, Math.min(64, Math.round(parsed)))
+                  : passwordLength;
+                setPasswordLength(clamped);
+                setLengthInput(null);
+              }
+            }}
             style={{ width: '55px', padding: '4px', textAlign: 'center' }}
             className="task-input"
           />

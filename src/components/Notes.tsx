@@ -178,6 +178,7 @@ export default function Notes() {
       const updatedNotes = notesRef.current.map((n) =>
         n.id === activeNoteIdRef.current ? { ...n, html: latestHtmlRef.current, updatedAt: Date.now() } : n
       );
+      notesRef.current = updatedNotes;
       setNotes(updatedNotes);
       persistNote(latestHtmlRef.current, updatedNotes);
     }, SAVE_DEBOUNCE_MS);
@@ -235,6 +236,34 @@ export default function Notes() {
     return () => document.removeEventListener('selectionchange', handleSelectionChange);
   }, []);
 
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== NOTES_LIST_KEY) return;
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      pendingSaveRef.current = false;
+      const syncedNotes = loadInitialNotes();
+      notesRef.current = syncedNotes;
+      setNotes(syncedNotes);
+      const currentActive =
+        syncedNotes.find((n) => n.id === activeNoteIdRef.current) ?? syncedNotes[0];
+      if (currentActive) {
+        activeNoteIdRef.current = currentActive.id;
+        setActiveNoteId(currentActive.id);
+        setNoteHTML(currentActive.html);
+        latestHtmlRef.current = currentActive.html;
+        lastSavedHtmlRef.current = currentActive.html;
+        if (editorRef.current) {
+          editorRef.current.innerHTML = sanitizeHtml(currentActive.html);
+        }
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   const handleInput = (e: React.FormEvent<HTMLDivElement>) => {
     setNoteHTML(e.currentTarget.innerHTML);
   };
@@ -245,13 +274,13 @@ export default function Notes() {
       let command: string | null = null;
       let value: string | undefined;
 
-      if (lowerKey === 'b' && !e.shiftKey) {
+      if ((e.code === 'KeyB' || lowerKey === 'b') && !e.shiftKey) {
         command = 'bold';
-      } else if (lowerKey === 'i' && !e.shiftKey) {
+      } else if ((e.code === 'KeyI' || lowerKey === 'i') && !e.shiftKey) {
         command = 'italic';
-      } else if ((lowerKey === 's' || lowerKey === 'x') && e.shiftKey) {
+      } else if ((e.code === 'KeyS' || e.code === 'KeyX' || lowerKey === 's' || lowerKey === 'x') && e.shiftKey) {
         command = 'strikeThrough';
-      } else if (lowerKey === 'h' && e.shiftKey) {
+      } else if ((e.code === 'KeyH' || lowerKey === 'h') && e.shiftKey) {
         command = 'formatBlock';
         value = '<h2>';
       }
@@ -303,6 +332,7 @@ export default function Notes() {
       const updatedNotes = notesRef.current.map((n) =>
         n.id === activeNoteIdRef.current ? { ...n, html: '', updatedAt: Date.now() } : n
       );
+      notesRef.current = updatedNotes;
       setNotes(updatedNotes);
       persistNote('', updatedNotes);
     }
@@ -327,6 +357,7 @@ export default function Notes() {
     };
     const updatedNotes = [newNote, ...flushedNotes];
 
+    notesRef.current = updatedNotes;
     setNotes(updatedNotes);
     setActiveNoteId(newNote.id);
     activeNoteIdRef.current = newNote.id;
@@ -359,6 +390,7 @@ export default function Notes() {
     const targetNote = flushedNotes.find((n) => n.id === targetId);
     if (!targetNote) return;
 
+    notesRef.current = flushedNotes;
     setNotes(flushedNotes);
     setActiveNoteId(targetId);
     activeNoteIdRef.current = targetId;
@@ -379,6 +411,7 @@ export default function Notes() {
     const updatedNotes = notesRef.current.map((n) =>
       n.id === activeNoteIdRef.current ? { ...n, title: newTitle, html: currentHtml, updatedAt: Date.now() } : n
     );
+    notesRef.current = updatedNotes;
     setNotes(updatedNotes);
     persistNote(currentHtml, updatedNotes);
   };
@@ -400,6 +433,7 @@ export default function Notes() {
         html: '',
         updatedAt: Date.now(),
       };
+      notesRef.current = [freshNote];
       setNotes([freshNote]);
       setActiveNoteId(freshNote.id);
       activeNoteIdRef.current = freshNote.id;
@@ -417,6 +451,7 @@ export default function Notes() {
       const remaining = notesRef.current.filter((n) => n.id !== activeNoteIdRef.current);
       const nextActive = remaining[0];
 
+      notesRef.current = remaining;
       setNotes(remaining);
       setActiveNoteId(nextActive.id);
       activeNoteIdRef.current = nextActive.id;
@@ -524,7 +559,8 @@ export default function Notes() {
   };
 
   const exportNotes = () => {
-    const blob = new Blob([noteHTML], { type: 'text/html' });
+    const fullHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${noteHTML}</body></html>`;
+    const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -559,7 +595,15 @@ export default function Notes() {
         reader.onload = (loadEvent) => {
           const rawContent =
             typeof loadEvent.target?.result === 'string' ? loadEvent.target.result : '';
-          const cleanContent = sanitizeHtml(rawContent);
+          const isPlainOrMd = /\.(txt|md)$/i.test(file.name);
+          const cleanContent =
+            isPlainOrMd && !/<[a-z][\s\S]*>/i.test(rawContent)
+              ? rawContent
+                  .replace(/&/g, '&amp;')
+                  .replace(/</g, '&lt;')
+                  .replace(/>/g, '&gt;')
+                  .replace(/\r\n|\r|\n/g, '<br>')
+              : sanitizeHtml(rawContent);
           const inferredTitle = file.name.replace(/\.(html|txt|md)$/i, '').trim();
           setPendingImport({
             fileName: file.name,
@@ -594,6 +638,7 @@ export default function Notes() {
         ? { ...n, html: cleanContent, updatedAt: Date.now() }
         : n
     );
+    notesRef.current = updatedNotes;
     setNotes(updatedNotes);
     persistNote(cleanContent, updatedNotes);
     setPendingImport(null);
@@ -619,6 +664,7 @@ export default function Notes() {
       updatedAt: Date.now(),
     };
     const updatedNotes = [newNote, ...flushedNotes];
+    notesRef.current = updatedNotes;
     setNotes(updatedNotes);
     setActiveNoteId(newId);
     activeNoteIdRef.current = newId;

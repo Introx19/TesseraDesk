@@ -15,6 +15,11 @@ import {
   type ReminderRepeat,
 } from '../utils/reminderStore';
 
+function isPastReminderTime(timeStr: string): boolean {
+  const ts = new Date(timeStr).getTime();
+  return !Number.isNaN(ts) && ts < Date.now();
+}
+
 // Срабатыванием напоминаний занимается ReminderScheduler (он всегда запущен в главном окне),
 // поэтому этот компонент только отображает список и редактирует его.
 export default function Reminders() {
@@ -44,21 +49,23 @@ export default function Reminders() {
     const text = newText.trim();
     const time = newTime;
     if (!text || !time) return;
-    const ts = new Date(time).getTime();
-    if (!Number.isNaN(ts) && ts < Date.now()) {
+    if (isPastReminderTime(time)) {
       const ok = await modal.confirm(t(language as Lang, 'reminderInPastConfirm'));
       if (!ok) return;
     }
-    const item: Reminder = {
-      id: Date.now(),
-      text,
-      time,
-      notified: false,
-    };
-    if (newRepeat && newRepeat !== 'none') {
-      item.repeat = newRepeat;
-    }
-    updateReminders((cur) => [...cur, item].sort((a, b) => a.time.localeCompare(b.time)));
+    updateReminders((cur) => {
+      const nextId = Math.max(Date.now(), cur.reduce((max, r) => Math.max(max, r.id + 1), 0));
+      const item: Reminder = {
+        id: nextId,
+        text,
+        time,
+        notified: false,
+      };
+      if (newRepeat && newRepeat !== 'none') {
+        item.repeat = newRepeat;
+      }
+      return [...cur, item].sort((a, b) => a.time.localeCompare(b.time));
+    });
     setNewText('');
     setNewTime('');
     setNewRepeat('none');
@@ -69,10 +76,14 @@ export default function Reminders() {
   };
 
   const snoozeReminder = (id: number, minutes: number) => {
-    const nextTime = snoozeReminderTime(minutes);
     updateReminders((cur) =>
       cur
-        .map((r) => (r.id === id ? { ...r, time: nextTime, notified: false } : r))
+        .map((r) => {
+          if (r.id !== id) return r;
+          const remMs = new Date(r.time).getTime();
+          const baseMs = Number.isNaN(remMs) ? Date.now() : Math.max(Date.now(), remMs);
+          return { ...r, time: snoozeReminderTime(minutes, baseMs), notified: false };
+        })
         .sort((a, b) => a.time.localeCompare(b.time))
     );
   };
@@ -91,16 +102,22 @@ export default function Reminders() {
     setEditRepeat('none');
   };
 
-  const saveEditing = () => {
+  const saveEditing = async () => {
     if (editingId === null) return;
     const text = editText.trim();
     const time = editTime;
     if (!text || !time) return;
 
+    if (isPastReminderTime(time)) {
+      const ok = await modal.confirm(t(language as Lang, 'reminderInPastConfirm'));
+      if (!ok) return;
+    }
+
+    const targetId = editingId;
     updateReminders((cur) =>
       cur
         .map((r) => {
-          if (r.id !== editingId) return r;
+          if (r.id !== targetId) return r;
           const updated: Reminder = {
             ...r,
             text,
@@ -124,10 +141,14 @@ export default function Reminders() {
     if (!timeStr.includes('T')) return timeStr; // Legacy fallback
 
     const d = new Date(timeStr);
-    const isToday = new Date().toDateString() === d.toDateString();
+    const now = new Date();
+    const isToday = now.toDateString() === d.toDateString();
     const time = `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
     if (isToday) return `${t(language as Lang, 'todayAt')}${time}`;
-    return `${d.getDate().toString().padStart(2, '0')}.${(d.getMonth() + 1).toString().padStart(2, '0')} ${time}`;
+    const dd = d.getDate().toString().padStart(2, '0');
+    const mm = (d.getMonth() + 1).toString().padStart(2, '0');
+    const yearSuffix = d.getFullYear() !== now.getFullYear() ? `.${d.getFullYear()}` : '';
+    return `${dd}.${mm}${yearSuffix} ${time}`;
   };
 
   const getRepeatLabel = (repeat?: ReminderRepeat) => {
@@ -295,7 +316,7 @@ export default function Reminders() {
                       value={editText}
                       onChange={(e) => setEditText(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.nativeEvent.isComposing) saveEditing();
+                        if (e.key === 'Enter' && !e.nativeEvent.isComposing) void saveEditing();
                         if (e.key === 'Escape') cancelEditing();
                       }}
                       placeholder={t(language as Lang, 'eventPlaceholder')}
@@ -305,7 +326,9 @@ export default function Reminders() {
                     <button
                       type="button"
                       className="btn btn-primary"
-                      onClick={saveEditing}
+                      onClick={() => {
+                        void saveEditing();
+                      }}
                       style={{ padding: '6px 12px' }}
                       title={t(language as Lang, 'save')}
                       aria-label={t(language as Lang, 'save')}

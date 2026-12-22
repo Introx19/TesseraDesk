@@ -172,12 +172,12 @@ describe('Reminders Component', () => {
     const snooze15Btn = screen.getByRole('button', { name: `${en.remSnoozeTitle} ${en.remSnooze15}` });
     fireEvent.click(snooze15Btn);
     stored = loadReminders();
-    expect(stored[0].time).toBe('2026-10-17T12:15');
+    expect(stored[0].time).toBe('2026-10-17T12:20');
 
     const snooze60Btn = screen.getByRole('button', { name: `${en.remSnoozeTitle} ${en.remSnooze60}` });
     fireEvent.click(snooze60Btn);
     stored = loadReminders();
-    expect(stored[0].time).toBe('2026-10-17T13:00');
+    expect(stored[0].time).toBe('2026-10-17T13:20');
   });
 
   it('allows inline editing of reminder text, time, and repeat', async () => {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X, Heart, Copy, Check, Mail } from 'lucide-react';
 import { useSettings } from '../contexts/SettingsContext';
 import { t, type Lang } from '../i18n/texts';
@@ -6,22 +6,53 @@ import { t, type Lang } from '../i18n/texts';
 export default function DonateModal({ onClose }: { onClose: () => void }) {
   const { language } = useSettings();
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const email = "demcheyaroslav31@gmail.com";
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(email);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, [onClose]);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard?.writeText(email);
+      setCopied(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopied(false);
+      }, 2000);
+    } catch {
+      // Ignore clipboard permission errors
+    }
   };
 
   return (
-    <div style={{
-      position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', 
-      backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', 
-      justifyContent: 'center', zIndex: 10000,
-      animation: 'fadeIn 0.3s ease-out'
-    }}>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={t(language as Lang, 'donateTitle')}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      style={{
+        position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', 
+        backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', 
+        justifyContent: 'center', zIndex: 10000,
+        animation: 'fadeIn 0.3s ease-out'
+      }}
+    >
       <div style={{ 
         width: '420px', maxWidth: '95%', maxHeight: '90vh',
         borderRadius: '18px', position: 'relative',

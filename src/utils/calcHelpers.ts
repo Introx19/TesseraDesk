@@ -57,20 +57,24 @@ const MAX_EXPONENT = 10000;
 
 const hasUnsafeExpression = (parsedExpr: string): boolean => {
   if (parsedExpr.includes(':')) return true;
+  if (/\b(zeros|ones|identity|eye|range|matrix|resize|subset|createUnit|import|evaluate)\s*\(/i.test(parsedExpr)) {
+    return true;
+  }
 
   for (const match of parsedExpr.matchAll(/(\d+(?:\.\d+)?)!/g)) {
     const operand = Number(match[1]);
     if (!Number.isInteger(operand) || operand > MAX_FACTORIAL_OPERAND) return true;
   }
+  if (/\)\s*!/.test(parsedExpr)) return true;
 
-  for (const match of parsedExpr.matchAll(/\bfactorial\s*\(\s*(\d+(?:\.\d+)?)\s*\)/gi)) {
-    const operand = Number(match[1]);
-    if (!Number.isInteger(operand) || operand > MAX_FACTORIAL_OPERAND) return true;
+  for (const match of parsedExpr.matchAll(/\bfactorial\s*\(([^()]+)\)/gi)) {
+    const inner = match[1].trim();
+    if (!/^\d+$/.test(inner) || Number(inner) > MAX_FACTORIAL_OPERAND) return true;
   }
 
-  if (/\^[^+\-*/()]+?\^/.test(parsedExpr)) return true;
+  if (/\^[^+\-*/]*\^/.test(parsedExpr)) return true;
 
-  for (const match of parsedExpr.matchAll(/\^\s*\(?\s*(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g)) {
+  for (const match of parsedExpr.matchAll(/\^\s*\(*\s*(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g)) {
     const exponent = Number(match[1]);
     if (!Number.isFinite(exponent) || exponent > MAX_EXPONENT) return true;
   }
@@ -125,7 +129,30 @@ export const evaluateMath = (
       cbrt: (x: unknown) => Math.cbrt(Number(x)),
     };
 
-    let scope: Record<string, (x: unknown) => number> = { ...commonScope };
+    const radScope: Record<string, (x: unknown) => number> = {
+      ...commonScope,
+      sin: (x: unknown) => clampZero(Math.sin(Number(x))),
+      cos: (x: unknown) => clampZero(Math.cos(Number(x))),
+      tan: (x: unknown) => {
+        const rad = Number(x);
+        const c = Math.cos(rad);
+        if (Math.abs(c) < 1e-12) throw new Error('Undefined tan');
+        return clampZero(Math.tan(rad));
+      },
+      asin: (x: unknown) => {
+        const val = Number(x);
+        if (val < -1 || val > 1) throw new Error('asin out of domain');
+        return clampZero(Math.asin(val));
+      },
+      acos: (x: unknown) => {
+        const val = Number(x);
+        if (val < -1 || val > 1) throw new Error('acos out of domain');
+        return clampZero(Math.acos(val));
+      },
+      atan: (x: unknown) => clampZero(Math.atan(Number(x))),
+    };
+
+    let scope: Record<string, (x: unknown) => number> = radScope;
     if (!isRadians) {
       scope = {
         ...commonScope,
@@ -152,8 +179,8 @@ export const evaluateMath = (
     }
 
     const result = evaluate(parsedExpr, scope);
-    if (typeof result === 'number' && Number.isNaN(result)) {
-      throw new Error('NaN');
+    if (typeof result !== 'number' || !Number.isFinite(result)) {
+      throw new Error('Invalid math result');
     }
 
     // precision: 14 убирает шум вида 0.30000000000000004; lowerExp: -9 не превращает 1e-7 в "0"

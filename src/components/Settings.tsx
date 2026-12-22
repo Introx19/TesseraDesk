@@ -14,7 +14,11 @@ import SettingsAboutTab from './settings/SettingsAboutTab';
 
 type SettingsTabId = 'interface' | 'sound' | 'hotkeys' | 'tools' | 'dlc' | 'data' | 'about';
 
-const Settings: React.FC = () => {
+interface SettingsProps {
+  onPluginsChange?: () => void;
+}
+
+const Settings: React.FC<SettingsProps> = ({ onPluginsChange }) => {
   const { language } = useSettings();
   const { isSm } = useWindowSize();
   const [activeTab, setActiveTab] = useState<SettingsTabId>('interface');
@@ -38,6 +42,7 @@ const Settings: React.FC = () => {
     >
       <div
         className="settings-sidebar"
+        role="tablist"
         style={
           isSm
             ? {
@@ -53,23 +58,30 @@ const Settings: React.FC = () => {
         {tabs.map(tab => {
           const isActive = activeTab === tab.id;
           return (
-            <div
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isActive}
               key={tab.id}
               className={`settings-tab ${isActive ? 'active' : ''}`}
               onClick={() => setActiveTab(tab.id)}
-              style={
-                isSm
+              style={{
+                background: 'transparent',
+                border: 'none',
+                textAlign: 'left',
+                font: 'inherit',
+                ...(isSm
                   ? {
                       padding: '8px 10px',
                       borderLeft: 'none',
                       borderBottom: isActive ? '2px solid var(--accent)' : '2px solid transparent',
                       fontSize: '0.82em',
                     }
-                  : undefined
-              }
+                  : {}),
+              }}
             >
               {tab.icon} {tab.label}
-            </div>
+            </button>
           );
         })}
       </div>
@@ -79,7 +91,7 @@ const Settings: React.FC = () => {
         {activeTab === 'sound' && <SettingsSoundTab />}
         {activeTab === 'hotkeys' && <SettingsHotkeysTab />}
         {activeTab === 'tools' && <SettingsToolsTab />}
-        {activeTab === 'dlc' && <SettingsDLCTab />}
+        {activeTab === 'dlc' && <SettingsDLCTab onPluginsChange={onPluginsChange} />}
         {activeTab === 'data' && <SettingsDataTab />}
         {activeTab === 'about' && <SettingsAboutTab />}
       </div>

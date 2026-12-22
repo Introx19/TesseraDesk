@@ -12,7 +12,7 @@ export interface StopwatchItem {
   name: string;
   clock: StopwatchClock;
   isRunning: boolean;
-  laps: { id: number; time: number }[];
+  laps: { id: number; time: number; delta: number }[];
 }
 
 interface StopwatchProps {
@@ -202,14 +202,15 @@ export default function Stopwatch({ visible = true }: StopwatchProps = {}) {
     const elapsed = active.clock.elapsed();
     if (!active.clock.running && elapsed === 0) return;
     setTimers(prev =>
-      prev.map(t =>
-        t.id === active.id
-          ? {
-              ...t,
-              laps: [...t.laps, { id: Date.now() + nextLapId.current++, time: elapsed }],
-            }
-          : t
-      )
+      prev.map(t => {
+        if (t.id !== active.id) return t;
+        const prevTime = t.laps.length > 0 ? t.laps[t.laps.length - 1].time : 0;
+        const delta = Math.max(0, elapsed - prevTime);
+        return {
+          ...t,
+          laps: [...t.laps, { id: Date.now() + nextLapId.current++, time: elapsed, delta }],
+        };
+      })
     );
   }, []);
 
@@ -232,30 +233,28 @@ export default function Stopwatch({ visible = true }: StopwatchProps = {}) {
   }, []);
 
   const formatTime = (ms: number) => {
-    const min = Math.floor(ms / 60000)
-      .toString()
-      .padStart(2, '0');
+    const totalMinutes = Math.floor(ms / 60000);
+    const hours = Math.floor(totalMinutes / 60);
+    const min = (hours > 0 ? totalMinutes % 60 : totalMinutes).toString().padStart(2, '0');
     const sec = Math.floor((ms % 60000) / 1000)
       .toString()
       .padStart(2, '0');
     const mili = Math.floor((ms % 1000) / 10)
       .toString()
       .padStart(2, '0');
+    if (hours > 0) {
+      return `${hours.toString().padStart(2, '0')}:${min}:${sec}.${mili}`;
+    }
     return `${min}:${sec}.${mili}`;
   };
 
-  // Вычисляем дельту круга для активного секундомера
+  // Дельта круга уже сохранена на самом круге, поэтому удаление промежуточных кругов не искажает соседние
   const lapsWithDetails = useMemo(() => {
     const laps = activeTimer?.laps ?? [];
-    return laps.map((lap, index) => {
-      const prevTime = index > 0 ? laps[index - 1].time : 0;
-      const delta = Math.max(0, lap.time - prevTime);
-      return {
-        ...lap,
-        lapNumber: index + 1,
-        delta,
-      };
-    });
+    return laps.map((lap, index) => ({
+      ...lap,
+      lapNumber: index + 1,
+    }));
   }, [activeTimer?.laps]);
 
   const { minDelta, maxDelta } = useMemo(() => {
@@ -347,6 +346,14 @@ export default function Stopwatch({ visible = true }: StopwatchProps = {}) {
         ) {
           return;
         }
+        if (
+          (e.code === 'Space' || e.key === ' ') &&
+          (tagName === 'BUTTON' ||
+            (typeof target.getAttribute === 'function' && target.getAttribute('role') === 'tab') ||
+            Boolean(target.closest && target.closest('button, [role="tab"]')))
+        ) {
+          return;
+        }
       }
 
       if (e.code === 'Space' || e.key === ' ') {
@@ -432,8 +439,8 @@ export default function Stopwatch({ visible = true }: StopwatchProps = {}) {
                     flexShrink: 0,
                     animation: 'swPulseDot 1.4s ease-in-out infinite',
                   }}
-                  title="Running"
-                  aria-label="Running"
+                  title={t(language as Lang, 'swRunning')}
+                  aria-label={t(language as Lang, 'swRunning')}
                 />
               )}
 
@@ -477,14 +484,8 @@ export default function Stopwatch({ visible = true }: StopwatchProps = {}) {
                     e.stopPropagation();
                     startRename(timer.id, timer.name);
                   }}
-                  onClick={e => {
-                    if (isActive) {
-                      e.stopPropagation();
-                      startRename(timer.id, timer.name);
-                    }
-                  }}
-                  title={isActive ? 'Click or double-click to rename' : timer.name}
-                  style={{ cursor: isActive ? 'text' : 'pointer' }}
+                  title={t(language as Lang, 'swRenameHint')}
+                  style={{ cursor: 'pointer' }}
                 >
                   {timer.name}
                 </span>

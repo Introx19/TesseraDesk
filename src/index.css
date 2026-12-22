@@ -154,6 +154,7 @@ body.opaque-bg {
 :root[data-style="glassmorphism"],
 :root[data-style="flat-design"],
 :root[data-style="neumorphism"],
+:root[data-style="midnight-oled"],
 :root[data-style="cyberpunk"],
 :root[data-style="claymorphism"] {
   --bg-color: var(--bg-card) !important;

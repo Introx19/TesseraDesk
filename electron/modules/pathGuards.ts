@@ -192,9 +192,10 @@ export function isSafePluginSubpath(
  * не абсолютный, сетевой (UNC), с нулевым байтом, с битым кодированием или не аудиофайл.
  */
 export function resolveMediaRequestPath(requestUrl: string, platform: Platform = currentPlatform()): string | null {
+  const raw = requestUrl.replace(/^media:\/\/\/?/i, '').split(/[?#]/)[0];
   let decoded: string;
   try {
-    decoded = decodeURI(requestUrl.replace(/^media:\/\/\/?/i, ''));
+    decoded = decodeURIComponent(raw);
   } catch {
     return null;
   }
@@ -220,7 +221,7 @@ export function resolveMediaRequestPath(requestUrl: string, platform: Platform =
 export interface ZipEntryLike {
   entryName: string;
   isDirectory?: boolean;
-  header?: { size?: number };
+  header?: { size?: number; attr?: number };
 }
 
 export const ZIP_LIMITS = { maxEntries: 500, maxTotalBytes: 50 * 1024 * 1024 };
@@ -248,7 +249,15 @@ export function validateZipEntries(
     if (unified !== '' && target !== P.resolve(extractRoot) && !isInside(extractRoot, target, platform)) {
       return { ok: false, error: et('zipUnsafePath', { name }) };
     }
-    total += entry.header?.size ?? 0;
+    const attr = entry.header?.attr;
+    if (typeof attr === 'number' && ((attr >>> 16) & 0o170000) === 0o120000) {
+      return { ok: false, error: et('zipUnsafePath', { name }) };
+    }
+    const size = entry.header?.size ?? 0;
+    if (typeof size !== 'number' || !Number.isFinite(size) || size < 0) {
+      return { ok: false, error: et('zipBadEntryName') };
+    }
+    total += size;
     if (total > limits.maxTotalBytes) {
       return { ok: false, error: et('zipTooLarge', { mb: Math.round(limits.maxTotalBytes / 1024 / 1024) }) };
     }

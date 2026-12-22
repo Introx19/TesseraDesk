@@ -6,7 +6,7 @@ import { t, type Lang } from '../i18n/texts';
 
 function readInitialParam(name: string, fallback: string): string {
   const params = new URLSearchParams(window.location.hash.split('?')[1]);
-  return decodeURIComponent(params.get(name) || fallback);
+  return params.get(name) || fallback;
 }
 
 export default function NotificationPopup() {

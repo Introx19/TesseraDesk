@@ -131,7 +131,6 @@ export default function NotesToolbar({
           background: 'transparent',
         }}
         onMouseDown={(e) => onApplyHeading(e)}
-        onClick={(e) => onApplyHeading(e)}
         title={t(language, 'notesHeading')}
         aria-label={t(language, 'notesHeading')}
       >
@@ -184,6 +183,7 @@ export default function NotesToolbar({
           border: '1px solid var(--glass-border)',
           background: 'transparent',
         }}
+        onMouseDown={(e) => e.preventDefault()}
         onClick={onInsertCheckbox}
         title={t(language, 'notesCheckbox')}
         aria-label={t(language, 'notesCheckbox')}
@@ -199,7 +199,6 @@ export default function NotesToolbar({
           background: 'transparent',
         }}
         onMouseDown={(e) => onInsertCode(e)}
-        onClick={(e) => onInsertCode(e)}
         title={t(language, 'notesCode')}
         aria-label={t(language, 'notesCode')}
       >
@@ -221,6 +220,7 @@ export default function NotesToolbar({
               : '1px solid var(--glass-border)',
             background: showColorPicker ? 'rgba(255,255,255,0.05)' : 'transparent',
           }}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={onToggleColorPicker}
           title={t(language, 'notesHighlight')}
           aria-label={t(language, 'notesHighlight')}

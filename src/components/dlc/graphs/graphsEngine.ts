@@ -20,6 +20,7 @@ export interface AnalysisResult {
   maxs?: string[];
   intersections?: string[];
   intersectionsTex?: string[];
+  intersectionsNum?: { x: number; y: number }[];
   error?: string;
 }
 
@@ -136,18 +137,19 @@ export function computeSimpsonIntegral(
 
   const y0 = fn(lower);
   const yn = fn(upper);
-  if (!isFinite(y0) || !isFinite(yn) || isNaN(y0) || isNaN(yn)) return 0;
+  if (typeof y0 !== 'number' || typeof yn !== 'number' || !Number.isFinite(y0) || !Number.isFinite(yn)) return 0;
 
   let sum = y0 + yn;
 
   for (let i = 1; i < steps; i++) {
     const x = lower + i * h;
     const y = fn(x);
-    if (!isFinite(y) || isNaN(y)) continue;
+    if (typeof y !== 'number' || !Number.isFinite(y)) continue;
     sum += (i % 2 === 1 ? 4 : 2) * y;
   }
 
-  return sign * (h / 3) * sum;
+  const result = sign * (h / 3) * sum;
+  return Number.isFinite(result) ? result : 0;
 }
 
 export function colorToRgba(color: string, alpha: number): string {
@@ -239,7 +241,6 @@ function parseNerdamerRoots(raw: string): string[] {
 
 export function compileEquations(
   equations: EquationConfig[],
-  evalScope: Record<string, number>,
   exprErrorText: string,
   exprTooLongText: string
 ): CompiledEquation[] {
@@ -263,12 +264,18 @@ export function compileEquations(
         }
       }
 
-      const compiled = compile(lowerExpr);
+      const mathExpr = lowerExpr.replace(/\bln\(/g, 'log(');
+      const compiled = compile(mathExpr);
       // Test compile with default scope
-      compiled.evaluate({ x: 0, ...evalScope });
+      const testScope: Record<string, number> = { x: 0, e: Math.E, pi: Math.PI };
+      for (const p of extractParameters([lowerExpr])) {
+        testScope[p] = 1;
+      }
+      compiled.evaluate(testScope);
 
       const inters: string[] = [];
       const intersTex: string[] = [];
+      const intersNum: { x: number; y: number }[] = [];
 
       equations.slice(0, idx).forEach(otherEq => {
         if (otherEq.expr && otherEq.expr !== "'" && otherEq.expr.length <= MAX_GRAPH_EXPR_LEN) {
@@ -279,6 +286,15 @@ export function compileEquations(
             interRoots.forEach(ix => {
               const iy = nerdamer(lowerExpr, { x: ix }).text();
               inters.push(`(${ix}, ${iy})`);
+              try {
+                const nx = parseFloat(nerdamer(ix).evaluate().text());
+                const ny = parseFloat(nerdamer(iy).evaluate().text());
+                if (Number.isFinite(nx) && Number.isFinite(ny)) {
+                  intersNum.push({ x: nx, y: ny });
+                }
+              } catch {
+                // Ignore non-numeric intersection
+              }
               try {
                 const texIx = nerdamer(ix).toTeX();
                 const texIy = nerdamer(iy).toTeX();
@@ -309,10 +325,9 @@ export function compileEquations(
             const yVal = nerdamer(lowerExpr, { x: ex }).text();
             try {
               const val2 = nerdamer(diff2Expr, { x: ex }).text();
-              const numVal = nerdamer(val2).evaluate().text();
-              if (parseFloat(numVal) > 0) mins.push(`(${ex}, ${yVal})`);
-              else if (parseFloat(numVal) < 0) maxs.push(`(${ex}, ${yVal})`);
-              else maxs.push(`(${ex}, ${yVal})`);
+              const numVal = parseFloat(nerdamer(val2).evaluate().text());
+              if (numVal > 1e-9) mins.push(`(${ex}, ${yVal})`);
+              else if (numVal < -1e-9) maxs.push(`(${ex}, ${yVal})`);
             } catch (err) {
               console.warn('Failed to classify extremum:', err);
             }
@@ -324,13 +339,14 @@ export function compileEquations(
             mins,
             maxs,
             intersections: inters,
-            intersectionsTex: intersTex
+            intersectionsTex: intersTex,
+            intersectionsNum: intersNum
           };
         } catch {
           analysis = { error: exprErrorText };
         }
       } else if (inters.length > 0) {
-        analysis = { intersections: inters, intersectionsTex: intersTex };
+        analysis = { intersections: inters, intersectionsTex: intersTex, intersectionsNum: intersNum };
       }
 
       return { ...eq, compiled, error: undefined, analysis, inequality: ineq };
@@ -407,19 +423,8 @@ export function computeHoverInfo(params: {
 
   const exactIntersections: { x: number; y: number }[] = [];
   compiledEquations.forEach(eq => {
-    if (eq.analysis && eq.analysis.intersections) {
-      eq.analysis.intersections.forEach(str => {
-        try {
-          const parts = str.slice(1, -1).split(',');
-          if (parts.length === 2) {
-            const nx = parseFloat(nerdamer(parts[0]).evaluate().text());
-            const ny = parseFloat(nerdamer(parts[1]).evaluate().text());
-            if (!isNaN(nx) && !isNaN(ny)) exactIntersections.push({ x: nx, y: ny });
-          }
-        } catch (err) {
-          console.warn('Failed to evaluate intersection point:', err);
-        }
-      });
+    if (eq.analysis?.intersectionsNum) {
+      exactIntersections.push(...eq.analysis.intersectionsNum);
     }
   });
 
@@ -471,10 +476,12 @@ export function computeHoverInfo(params: {
           try {
             const y1 = pt.eq.compiled.evaluate({ ...evalScope, x: pt.x + h });
             const y0 = pt.eq.compiled.evaluate({ ...evalScope, x: pt.x - h });
-            if (typeof y1 === 'number' && typeof y0 === 'number') {
+            if (typeof y1 === 'number' && typeof y0 === 'number' && Number.isFinite(y1) && Number.isFinite(y0)) {
               const slope = (y1 - y0) / (2 * h);
-              fText = `(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}) | f'(x) = ${slope.toFixed(2)}`;
-              tangentData = { x: pt.x, y: pt.y, slope, color: pt.eq.color };
+              if (Number.isFinite(slope)) {
+                fText = `(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}) | f'(x) = ${slope.toFixed(2)}`;
+                tangentData = { x: pt.x, y: pt.y, slope, color: pt.eq.color };
+              }
             }
           } catch {
             // Ignore slope calculation error

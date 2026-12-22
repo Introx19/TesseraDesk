@@ -61,7 +61,7 @@ const CommandPaletteInner: React.FC<Omit<CommandPaletteProps, 'isOpen'>> = ({
   takeScreenshot,
   openPaint,
 }) => {
-  const { language, activeTools } = useSettings();
+  const { language, activeTools, extendedMode } = useSettings();
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -72,8 +72,9 @@ const CommandPaletteInner: React.FC<Omit<CommandPaletteProps, 'isOpen'>> = ({
     const result: PaletteItem[] = [];
 
     for (const tool of TOOLS_REGISTRY) {
-      if (tool.id === 'image-editor') continue;
-      const isAlwaysAvailable = tool.id === 'library' || tool.id === 'settings' || tool.id === 'creatorStudio';
+      if (tool.id === 'image-editor' || tool.id === 'wallpaper') continue;
+      if (tool.id === 'numismatics' && !extendedMode) continue;
+      const isAlwaysAvailable = tool.id === 'library' || tool.id === 'settings';
       const isActive = isAlwaysAvailable || Boolean(activeTools[tool.id as keyof typeof activeTools]);
       if (!isActive) continue;
 
@@ -104,7 +105,7 @@ const CommandPaletteInner: React.FC<Omit<CommandPaletteProps, 'isOpen'>> = ({
     }
 
     return result;
-  }, [language, activeTools, plugins, onSelectTool, takeScreenshot, openPaint]);
+  }, [language, activeTools, extendedMode, plugins, onSelectTool, takeScreenshot, openPaint]);
 
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -114,51 +115,58 @@ const CommandPaletteInner: React.FC<Omit<CommandPaletteProps, 'isOpen'>> = ({
     );
   }, [items, query]);
 
+  const safeSelectedIndex = filteredItems.length > 0 ? Math.min(selectedIndex, filteredItems.length - 1) : 0;
+
   useEffect(() => {
     requestAnimationFrame(() => inputRef.current?.focus());
   }, []);
 
   useEffect(() => {
     if (!listRef.current) return;
-    const selectedEl = listRef.current.children[selectedIndex] as HTMLElement | undefined;
+    const selectedEl = listRef.current.children[safeSelectedIndex] as HTMLElement | undefined;
     if (selectedEl && typeof selectedEl.scrollIntoView === 'function') {
       selectedEl.scrollIntoView({ block: 'nearest' });
     }
-  }, [selectedIndex]);
+  }, [safeSelectedIndex]);
 
   const executeItem = (item: PaletteItem) => {
     item.action();
     onClose();
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      onClose();
-      return;
-    }
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      if (filteredItems.length > 0) {
-        setSelectedIndex(prev => (prev + 1) % filteredItems.length);
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
       }
-      return;
-    }
-    if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (filteredItems.length > 0) {
-        setSelectedIndex(prev => (prev - 1 + filteredItems.length) % filteredItems.length);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (filteredItems.length > 0) {
+          setSelectedIndex(prev => (Math.min(prev, filteredItems.length - 1) + 1) % filteredItems.length);
+        }
+        return;
       }
-      return;
-    }
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      const target = filteredItems[selectedIndex];
-      if (target) {
-        executeItem(target);
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (filteredItems.length > 0) {
+          setSelectedIndex(prev => (Math.min(prev, filteredItems.length - 1) - 1 + filteredItems.length) % filteredItems.length);
+        }
+        return;
       }
-    }
-  };
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const target = filteredItems[safeSelectedIndex];
+        if (target) {
+          target.action();
+          onClose();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [filteredItems, safeSelectedIndex, onClose]);
 
   return (
     <div
@@ -210,7 +218,6 @@ const CommandPaletteInner: React.FC<Omit<CommandPaletteProps, 'isOpen'>> = ({
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            onKeyDown={handleKeyDown}
             placeholder={t(language as Lang, 'cmdPalettePlaceholder')}
             style={{
               flex: 1,
@@ -225,6 +232,7 @@ const CommandPaletteInner: React.FC<Omit<CommandPaletteProps, 'isOpen'>> = ({
 
         <div
           ref={listRef}
+          role="listbox"
           className="custom-scrollbar"
           style={{
             maxHeight: '320px',
@@ -245,7 +253,7 @@ const CommandPaletteInner: React.FC<Omit<CommandPaletteProps, 'isOpen'>> = ({
             </div>
           ) : (
             filteredItems.map((item, idx) => {
-              const isSelected = idx === selectedIndex;
+              const isSelected = idx === safeSelectedIndex;
               const ItemIcon = item.Icon;
               return (
                 <div

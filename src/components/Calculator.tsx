@@ -20,7 +20,12 @@ export default function Calculator({ visible = true }: { visible?: boolean } = {
   }
   const [isScientific, setIsScientific] = useState(() => localStorage.getItem('calc-mode') === 'sci');
   const [history, setHistory] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem('calc-history') || '[]'); } catch { return []; }
+    try {
+      const parsed = JSON.parse(localStorage.getItem('calc-history') || '[]');
+      return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+    } catch {
+      return [];
+    }
   });
   const [showHistory, setShowHistory] = useState(false);
   const [isRadians, setIsRadians] = useState(() => localStorage.getItem('calc-radians') !== 'false');
@@ -38,15 +43,15 @@ export default function Calculator({ visible = true }: { visible?: boolean } = {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('calc-mode', isScientific ? 'sci' : 'std');
+    try { localStorage.setItem('calc-mode', isScientific ? 'sci' : 'std'); } catch { /* ignore storage errors */ }
   }, [isScientific]);
 
   useEffect(() => {
-    localStorage.setItem('calc-radians', String(isRadians));
+    try { localStorage.setItem('calc-radians', String(isRadians)); } catch { /* ignore storage errors */ }
   }, [isRadians]);
 
   useEffect(() => {
-    localStorage.setItem('calc-history', JSON.stringify(history));
+    try { localStorage.setItem('calc-history', JSON.stringify(history)); } catch { /* ignore storage errors */ }
   }, [history]);
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -71,8 +76,8 @@ export default function Calculator({ visible = true }: { visible?: boolean } = {
   });
 
   const appendNum = (num: string) => {
-    // Всё, что начинается с оператора (+ - * / ^, а также ^2 и ^3), продолжает текущее выражение
-    const isOperator = /^[/*+\-^]/.test(num);
+    // Всё, что начинается с оператора (+ - * / ^, а также ^2, ^3 и постфиксные ! %) продолжает текущее выражение
+    const isOperator = /^[/*+\-^]/.test(num) || num === '!' || num === '%';
 
     if (justCalculated) {
       setJustCalculated(false);
@@ -115,6 +120,7 @@ export default function Calculator({ visible = true }: { visible?: boolean } = {
         ? display[start - 1] === ' ' || display[start - 1] === '\u00A0'
         : display[start - 1] === ',';
       start -= isSep ? 2 : 1;
+      if (start < 0) start = 0;
     }
 
     const raw = display.slice(0, start) + display.slice(end);
@@ -137,19 +143,30 @@ export default function Calculator({ visible = true }: { visible?: boolean } = {
       setJustCalculated(false);
     }
 
-    if (display.startsWith('-(') && display.endsWith(')')) {
-      const inner = display.slice(2, -1);
-      commit(inner, inner.length);
-    } else if (display.startsWith('-')) {
-      const inner = display.slice(1);
-      commit(inner, inner.length);
-    } else {
-      const stripped = lang === 'ru' ? display.replace(/[ \u00A0]/g, '') : display.replace(/,/g, '');
-      if (/^\d+(\.\d+)?$/.test(stripped)) {
-        commit('-' + stripped, stripped.length + 1);
-      } else {
-        commit('-(' + stripped + ')', stripped.length + 3);
+    const isWrappedNeg = (s: string): boolean => {
+      if (!s.startsWith('-(') || !s.endsWith(')')) return false;
+      let depth = 0;
+      for (let i = 1; i < s.length; i++) {
+        if (s[i] === '(') depth++;
+        else if (s[i] === ')') {
+          depth--;
+          if (depth === 0) return i === s.length - 1;
+        }
       }
+      return false;
+    };
+
+    const stripped = lang === 'ru' ? display.replace(/[ \u00A0]/g, '') : display.replace(/,/g, '');
+    if (isWrappedNeg(stripped)) {
+      const inner = stripped.slice(2, -1);
+      commit(inner, inner.length);
+    } else if (/^-\d+(\.\d+)?$/.test(stripped)) {
+      const inner = stripped.slice(1);
+      commit(inner, inner.length);
+    } else if (/^\d+(\.\d+)?$/.test(stripped)) {
+      commit('-' + stripped, stripped.length + 1);
+    } else {
+      commit('-(' + stripped + ')', stripped.length + 3);
     }
   };
 
@@ -308,9 +325,12 @@ export default function Calculator({ visible = true }: { visible?: boolean } = {
             commit(raw, Math.max(0, caret));
           }}
           onKeyDown={(e) => {
-             if (e.key === 'Enter') {
+             if (e.key === 'Enter' || e.key === '=') {
                e.preventDefault();
                calculate();
+             } else if (e.key === 'Escape') {
+               e.preventDefault();
+               clear();
              } else if (e.key === 'Backspace') {
                // Свой Backspace: корректно удаляет цифру, если слева стоит запятая-разделитель
                e.preventDefault();
@@ -368,7 +388,13 @@ export default function Calculator({ visible = true }: { visible?: boolean } = {
                 fontSize: '1.1em'
               }}
               onClick={() => {
-                setDisplay(item.split(' = ')[1]);
+                const parts = item.split(' = ');
+                if (parts.length < 2) return;
+                const val = parts[parts.length - 1].trim();
+                if (!val) return;
+                const normalized = val.replace(/[ ,\u00A0]/g, '');
+                setDisplay(formatExpression(normalized, lang));
+                setJustCalculated(true);
                 setShowHistory(false);
               }}
             >
@@ -406,7 +432,13 @@ export default function Calculator({ visible = true }: { visible?: boolean } = {
                 title={t(lang, 'calcMemoryRecall')}
                 onClick={() => {
                   if (memory !== null) {
-                    appendNum(String(memory));
+                    const memStr = String(memory);
+                    if (justCalculated || display === '0' || display === 'Error') {
+                      setJustCalculated(false);
+                      commit(memStr, memStr.length);
+                    } else {
+                      appendNum(memStr);
+                    }
                   }
                 }}
                 style={{ padding: isSm ? '4px' : '6px', fontSize: '0.85em', fontWeight: 600, opacity: memory !== null ? 1 : 0.6 }}

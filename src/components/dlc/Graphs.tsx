@@ -62,6 +62,7 @@ export default function Graphs() {
   const [tableStep, setTableStep] = useState<number>(1);
   const [showTangent, setShowTangent] = useState(false);
   const [hoverTangent, setHoverTangent] = useState<HoverTangent | null>(null);
+  const [wrapperSize, setWrapperSize] = useState({ w: 0, h: 0 });
 
   const detectedParams = useMemo(() => {
     return extractParameters(equations.map(e => e.expr));
@@ -135,11 +136,25 @@ export default function Graphs() {
   const compiledEquations = useMemo<CompiledEquation[]>(() => {
     return compileEquations(
       equations,
-      evalScope,
       t(language as Lang, 'graphsExprError'),
       t(language as Lang, 'graphsExprTooLong')
     );
-  }, [equations, language, evalScope]);
+  }, [equations, language]);
+
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        setWrapperSize({
+          w: Math.round(entry.contentRect.width),
+          h: Math.round(entry.contentRect.height)
+        });
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // Render loop
   useEffect(() => {
@@ -156,7 +171,7 @@ export default function Graphs() {
       showTangent,
       hoverTangent
     });
-  }, [compiledEquations, scale, offsetX, offsetY, width, height, evalScope, showTangent, hoverTangent]);
+  }, [compiledEquations, scale, offsetX, offsetY, width, height, wrapperSize, showPanel, evalScope, showTangent, hoverTangent]);
 
   const handlePointerDown = (e: React.PointerEvent) => {
     setIsDragging(true);
@@ -195,6 +210,22 @@ export default function Graphs() {
   const handlePointerUp = (e: React.PointerEvent) => {
     setIsDragging(false);
     e.currentTarget.releasePointerCapture(e.pointerId);
+  };
+
+  const handlePointerLeave = () => {
+    setHoverPos(null);
+    setHoverTangent(null);
+  };
+
+  const handlePointerCancel = (e: React.PointerEvent) => {
+    setIsDragging(false);
+    setHoverPos(null);
+    setHoverTangent(null);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture was not active
+    }
   };
 
   const handleWheel = (e: React.WheelEvent) => {
@@ -454,7 +485,7 @@ export default function Graphs() {
 
       <div style={{ flex: 1, display: 'flex', flexDirection: isSm ? 'column' : 'row', overflow: 'hidden', position: 'relative' }}>
 
-        {(showPanel || isSm) && (
+        {showPanel && (
           <GraphsSidebar
             isSm={isSm}
             language={language}
@@ -482,6 +513,8 @@ export default function Graphs() {
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
+          onPointerLeave={handlePointerLeave}
+          onPointerCancel={handlePointerCancel}
           onWheel={handleWheel}
         >
           <canvas

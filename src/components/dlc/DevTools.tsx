@@ -146,6 +146,7 @@ export default function DevTools() {
       )}
 
       <div
+        role="tablist"
         style={{
           display: 'flex',
           borderBottom: '1px solid var(--glass-border)',
@@ -155,7 +156,10 @@ export default function DevTools() {
         }}
       >
         {tabs.map((tab) => (
-          <div
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
             style={{
@@ -165,12 +169,14 @@ export default function DevTools() {
               whiteSpace: 'nowrap',
               fontWeight: activeTab === tab.id ? 'bold' : 'normal',
               color: activeTab === tab.id ? 'var(--accent)' : 'var(--text-main)',
+              background: 'transparent',
+              border: 'none',
               borderBottom: activeTab === tab.id ? '2px solid var(--accent)' : '2px solid transparent',
               transition: 'all 0.2s',
             }}
           >
             {tab.label}
-          </div>
+          </button>
         ))}
       </div>
 

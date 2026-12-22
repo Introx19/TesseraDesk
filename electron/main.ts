@@ -3,13 +3,14 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import { createMainWindow, initWindowManager } from './modules/windowManager';
-import { initScreenshotManager } from './modules/screenshotManager';
-import { initSystemHandlers, initTray } from './modules/systemHandlers';
+import { initScreenshotManager, cancelDelayedScreenshot } from './modules/screenshotManager';
+import { initSystemHandlers, initTray, destroyTray } from './modules/systemHandlers';
 import { initUpdater, startAutoUpdaterConfig } from './modules/updater';
-import { initHumanTyper } from './modules/humanTyper';
+import { initHumanTyper, stopHumanTyper } from './modules/humanTyper';
 import { initSuperHumanizer } from './modules/superHumanizer';
-import { initAutoclicker } from './modules/autoclicker';
+import { initAutoclicker, stopAutoclicker } from './modules/autoclicker';
 import { initPluginManager, getPluginsDir } from './modules/pluginManager';
+import { initWallpaperManager, clearWallpaper } from './modules/wallpaperManager';
 import {
   resolvePluginRequestPath,
   resolveMediaRequestPath,
@@ -29,7 +30,7 @@ process.env.VITE_PUBLIC = app.isPackaged ? process.env.DIST : path.join(process.
 // Must be called before app is ready
 protocol.registerSchemesAsPrivileged([
   { scheme: 'plugin', privileges: { secure: true, standard: true, supportFetchAPI: true, corsEnabled: true, allowServiceWorkers: false } },
-  { scheme: 'media', privileges: { bypassCSP: true, supportFetchAPI: true, secure: true, corsEnabled: true, stream: true } }
+  { scheme: 'media', privileges: { supportFetchAPI: true, secure: true, corsEnabled: true, stream: true } }
 ]);
 
 app.setAppUserModelId('com.tesseradesk.app');
@@ -46,7 +47,7 @@ if (!gotTheLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (appState.mainWindow) {
+    if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
       if (appState.mainWindow.isMinimized()) appState.mainWindow.restore();
       appState.mainWindow.show();
       appState.mainWindow.focus();
@@ -65,9 +66,13 @@ if (!gotTheLock) {
         return reply(403, 'Forbidden');
       }
       try {
-        const stat = await fs.promises.stat(decodedPath);
+        const realMedia = await fs.promises.realpath(decodedPath);
+        if (!isAllowedMediaFileRequest(realMedia, true)) {
+          return reply(403, 'Forbidden');
+        }
+        const stat = await fs.promises.stat(realMedia);
         if (!stat.isFile()) return reply(404, 'Not found');
-        return await net.fetch(pathToFileURL(decodedPath).href);
+        return await net.fetch(pathToFileURL(realMedia).href);
       } catch (e: unknown) {
         const message = e instanceof Error ? e.message : String(e);
         console.error('media:// protocol error:', message);
@@ -108,21 +113,70 @@ if (!gotTheLock) {
     
     initWindowManager();
     initScreenshotManager();
-    initSystemHandlers();
+    initSystemHandlers(cleanupBeforeExit);
     initUpdater();
     initHumanTyper();
     initSuperHumanizer();
     initAutoclicker();
     initPluginManager();
+    initWallpaperManager();
 
     startAutoUpdaterConfig();
+
+    appState.mainWindow?.on('session-end', () => {
+      cleanupBeforeExit(true);
+      app.exit(0);
+    });
   });
 }
 
+let didBasicCleanup = false;
+
+function cleanupBeforeExit(forceDestroyWindows = false) {
+  appState.isQuitting = true;
+  if (!didBasicCleanup) {
+    didBasicCleanup = true;
+    try {
+      globalShortcut.unregisterAll();
+    } catch {
+      /* ignore shutdown shortcut errors */
+    }
+    stopAutoclicker();
+    stopHumanTyper();
+    cancelDelayedScreenshot(false);
+    clearWallpaper();
+    destroyTray();
+  }
+
+  if (forceDestroyWindows) {
+    const extraWins = [
+      appState.selectWindow,
+      ...appState.previewWindows,
+      ...appState.notificationWins,
+      ...Object.values(appState.toolWindows),
+      appState.mainWindow,
+    ];
+    for (const win of extraWins) {
+      try {
+        if (win && !win.isDestroyed()) {
+          win.destroy();
+        }
+      } catch {
+        /* ignore window destroy errors during OS shutdown */
+      }
+    }
+    appState.selectWindow = null;
+    appState.previewWindows = [];
+    appState.notificationWins = [];
+    appState.toolWindows = {};
+    appState.mainWindow = null;
+  }
+}
+
 app.on('will-quit', () => {
-  globalShortcut.unregisterAll();
+  cleanupBeforeExit(false);
 });
 
 app.on('before-quit', () => {
-  appState.isQuitting = true;
+  cleanupBeforeExit(false);
 });

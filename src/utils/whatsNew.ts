@@ -1,4 +1,4 @@
-export const CURRENT_VERSION = '1.9.1';
+export const CURRENT_VERSION = '1.9.3';
 
 export const checkWhatsNew = (): boolean => {
   if (import.meta.env.DEV && import.meta.env.MODE !== 'test' && !sessionStorage.getItem('whatsNewDevShown')) {

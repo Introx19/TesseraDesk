@@ -138,7 +138,7 @@ describe('SettingsProvider granular IPC effects', () => {
     expect(api.setStartupMode).toHaveBeenCalledTimes(1);
     expect(api.setHumanTyperConfig).toHaveBeenCalledTimes(1);
     expect(api.setAutoclickerConfig).toHaveBeenCalledTimes(1);
-    expect(api.setAutoclickerConfig).toHaveBeenCalledWith('F6', 100, 'ms', 'left', 0, 10);
+    expect(api.setAutoclickerConfig).toHaveBeenCalledWith('', 100, 'ms', 'left', 0, 10, false);
     expect(api.updateAiKey).not.toHaveBeenCalled();
 
     api.updateShortcuts.mockClear();
@@ -159,8 +159,8 @@ describe('SettingsProvider granular IPC effects', () => {
 
     fireEvent.click(screen.getByTestId('disable-shortcuts'));
     expect(screen.getByTestId('shortcuts-enabled')).toHaveTextContent('false');
-    expect(api.setAutoclickerConfig).toHaveBeenCalledWith('', 100, 'ms', 'left', 0, 10);
-    expect(api.setHumanTyperConfig).toHaveBeenCalledWith('', '', '', expect.objectContaining({ enterMode: 'enter' }));
+    expect(api.setAutoclickerConfig).toHaveBeenCalledWith('', 100, 'ms', 'left', 0, 10, false);
+    expect(api.setHumanTyperConfig).toHaveBeenCalledWith('', '', '', expect.objectContaining({ enterMode: 'enter' }), false);
     expect(api.setStartupMode).not.toHaveBeenCalled();
 
     unmount();

@@ -2,7 +2,7 @@ import type { BrowserWindow, Rectangle } from 'electron';
 
 export const appState = {
   mainWindow: null as BrowserWindow | null,
-  toolWindows: {} as Record<string, BrowserWindow | null>,
+  toolWindows: Object.create(null) as Record<string, BrowserWindow | null>,
   previewWindows: [] as BrowserWindow[],
   selectWindow: null as BrowserWindow | null,
   isQuitting: false,
@@ -14,6 +14,7 @@ export const appState = {
   currentCustomFolder: null as string | null,
   currentFastMode: false,
   currentMultiMode: false,
+  currentAllDisplays: false,
   language: 'ru' as 'en' | 'ru',
   pendingEditorImage: null as string | null,
   typerState: { running: false, paused: false },

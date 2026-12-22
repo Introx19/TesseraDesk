@@ -19,13 +19,49 @@ export function isNonElementaryResult(text: string): boolean {
   return UNEVALUATED_REGEX.test(text) || NON_ELEMENTARY_REGEX.test(text);
 }
 
+function rewriteLog10(input: string): string {
+  let result = input;
+  const regex = /\blog10\(/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(result)) !== null) {
+    const start = match.index;
+    let idx = start + match[0].length;
+    let depth = 1;
+    while (idx < result.length && depth > 0) {
+      if (result[idx] === '(') depth++;
+      else if (result[idx] === ')') depth--;
+      idx++;
+    }
+    if (depth !== 0) break;
+    const inner = result.slice(start + match[0].length, idx - 1);
+    const replacement = `(log(${inner})/log(10))`;
+    result = result.slice(0, start) + replacement + result.slice(idx);
+    regex.lastIndex = start + replacement.length;
+  }
+  return result;
+}
+
 export const preprocessExpr = (rawExpr: string): string =>
-  rawExpr
-    .replace(/√(\d+|\w+)/g, 'sqrt($1)')
-    .replace(/π/g, 'pi')
-    .replace(/\bln\(/g, 'log(')
-    .replace(/\be\^-([a-zA-Z0-9_]+)\^([a-zA-Z0-9_]+)/g, (_m, p1, p2) => `e^(-(${p1}^${p2}))`)
-    .replace(/\be\^([a-zA-Z0-9_]+)\^([a-zA-Z0-9_]+)/g, (_m, p1, p2) => `e^(${p1}^${p2})`);
+  rewriteLog10(
+    rawExpr
+      .replace(/√\(/g, 'sqrt(')
+      .replace(/√(\d+|\w+)/g, 'sqrt($1)')
+      .replace(/π/g, 'pi')
+      .replace(/\bln\(/g, 'log(')
+      .replace(/\be\^-([a-zA-Z0-9_]+)\^([a-zA-Z0-9_]+)/g, (_m, p1, p2) => `e^(-(${p1}^${p2}))`)
+      .replace(/\be\^([a-zA-Z0-9_]+)\^([a-zA-Z0-9_]+)/g, (_m, p1, p2) => `e^(${p1}^${p2})`)
+  );
+
+function parseBound(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const val = Number(compile(preprocessExpr(trimmed)).evaluate({ pi: Math.PI, e: Math.E }));
+    return Number.isFinite(val) ? val : null;
+  } catch {
+    return null;
+  }
+}
 
 export function simpsonIntegrate(
   expr: string,
@@ -51,12 +87,14 @@ export function simpsonIntegrate(
         let v = Number(compiled.evaluate({ [variable]: xVal, e: Math.E, pi: Math.PI }));
         if (!Number.isFinite(v)) {
           // Removable singularity perturbation (e.g. sin(x)/x at 0)
-          v = Number(compiled.evaluate({ [variable]: xVal + 1e-9, e: Math.E, pi: Math.PI }));
-          if (!Number.isFinite(v)) {
-            v = Number(compiled.evaluate({ [variable]: xVal - 1e-9, e: Math.E, pi: Math.PI }));
-          }
+          const vPlus = Number(compiled.evaluate({ [variable]: xVal + 1e-9, e: Math.E, pi: Math.PI }));
+          const vMinus = Number(compiled.evaluate({ [variable]: xVal - 1e-9, e: Math.E, pi: Math.PI }));
+          if (!Number.isFinite(vPlus) || !Number.isFinite(vMinus)) return null;
+          if (Math.abs(vPlus) > 1e7 || Math.abs(vMinus) > 1e7) return null;
+          if (Math.abs(vPlus - vMinus) > Math.max(1, Math.abs(vPlus), Math.abs(vMinus)) * 0.5) return null;
+          v = (vPlus + vMinus) / 2;
         }
-        return Number.isFinite(v) ? v : null;
+        return Number.isFinite(v) && Math.abs(v) <= 1e12 ? v : null;
       } catch {
         return null;
       }
@@ -171,9 +209,9 @@ export default function Integrals() {
     const upperTrimmed = upperBound.trim();
 
     if (isDefinite) {
-      const lowerNum = Number(lowerTrimmed);
-      const upperNum = Number(upperTrimmed);
-      if (!lowerTrimmed || !upperTrimmed || !Number.isFinite(lowerNum) || !Number.isFinite(upperNum)) {
+      const lowerNum = parseBound(lowerTrimmed);
+      const upperNum = parseBound(upperTrimmed);
+      if (lowerNum === null || upperNum === null) {
         setError(t(language as Lang, 'intBoundsError'));
         setResult(null);
         setResultTeX(null);
@@ -184,13 +222,15 @@ export default function Integrals() {
 
       setError(null);
       const safeExpr = preprocessExpr(trimmedExpr);
+      const safeLower = preprocessExpr(lowerTrimmed);
+      const safeUpper = preprocessExpr(upperTrimmed);
 
       let solvedText: string | null = null;
       let solvedTeX: string | null = null;
       let needsNumerical = false;
 
       try {
-        const solved = nerdamer(`defint(${safeExpr}, ${lowerTrimmed}, ${upperTrimmed}, ${safeVar})`);
+        const solved = nerdamer(`defint(${safeExpr}, ${safeLower}, ${safeUpper}, ${safeVar})`);
         solvedText = solved.text();
         solvedTeX = solved.toTeX();
         if (isNonElementaryResult(solvedText)) {
@@ -503,8 +543,9 @@ export default function Integrals() {
                 type="text" 
                 value={upperBound} 
                 onChange={e => setUpperBound(e.target.value)} 
+                onKeyDown={handleKeyDown}
                 placeholder="b"
-                style={{ width: '30px', textAlign: 'center', padding: '0', fontFamily: 'monospace', fontSize: '0.85em', color: 'var(--text-main)', marginBottom: '-5px', zIndex: 1, background: 'transparent', border: 'none', borderBottom: '1px solid var(--glass-border)', outline: 'none' }}
+                style={{ width: '36px', textAlign: 'center', padding: '0', fontFamily: 'monospace', fontSize: '0.85em', color: 'var(--text-main)', marginBottom: '-5px', zIndex: 1, background: 'transparent', border: 'none', borderBottom: '1px solid var(--glass-border)', outline: 'none' }}
               />
             ) : <div style={{ height: '18px' }} />}
             <div style={{ fontSize: '2.5em', fontWeight: 300, color: 'var(--accent)', lineHeight: '0.8' }}>∫</div>
@@ -513,8 +554,9 @@ export default function Integrals() {
                 type="text" 
                 value={lowerBound} 
                 onChange={e => setLowerBound(e.target.value)} 
+                onKeyDown={handleKeyDown}
                 placeholder="a"
-                style={{ width: '30px', textAlign: 'center', padding: '0', fontFamily: 'monospace', fontSize: '0.85em', color: 'var(--text-main)', marginTop: '-5px', zIndex: 1, background: 'transparent', border: 'none', borderBottom: '1px solid var(--glass-border)', outline: 'none' }}
+                style={{ width: '36px', textAlign: 'center', padding: '0', fontFamily: 'monospace', fontSize: '0.85em', color: 'var(--text-main)', marginTop: '-5px', zIndex: 1, background: 'transparent', border: 'none', borderBottom: '1px solid var(--glass-border)', outline: 'none' }}
               />
             ) : <div style={{ height: '18px' }} />}
           </div>
@@ -536,17 +578,18 @@ export default function Integrals() {
                type="text" 
                className="input" 
                value={variable} 
-               onChange={e => setVariable(e.target.value.substring(0, 3))} // Max 3 chars
+               maxLength={1}
+               onChange={e => setVariable(e.target.value.slice(0, 1))}
                style={{ width: '40px', textAlign: 'center', padding: '5px', marginLeft: '2px', fontFamily: 'monospace' }}
             />
           </div>
           
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
             <button className="btn btn-primary" style={{ padding: '8px 12px', fontWeight: 'bold' }} onClick={calculateInt} title={t(language as Lang, 'intIntegrate')}>
-              ∫ dx
+              ∫ d{sanitizeVariable(variable)}
             </button>
             <button className="btn" style={{ padding: '8px 12px', fontWeight: 'bold' }} onClick={handleDerivative} title={t(language as Lang, 'intDerivative')}>
-              d/dx
+              d/d{sanitizeVariable(variable)}
             </button>
             <button className="btn" style={{ padding: '8px 12px', fontWeight: 'bold' }} onClick={handleSecondDerivative} title={t(language as Lang, 'intSecondDerivative')} aria-label={t(language as Lang, 'intSecondDerivative')}>
               {t(language as Lang, 'intSecondDerivative')}

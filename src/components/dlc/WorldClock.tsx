@@ -107,6 +107,7 @@ export function getTimeZoneDiffLabel(
   dayRelation: 'today' | 'tomorrow' | 'yesterday';
   isDaytime: boolean;
   isWorkHours: boolean;
+  isValid: boolean;
 } {
   const unit = isRu ? 'ч' : 'h';
   try {
@@ -185,30 +186,50 @@ export function getTimeZoneDiffLabel(
     const targetTimeMs = Date.UTC(tpYear, tpMonth - 1, tpDay, tpHour, tpMinute);
     const localTimeMs = Date.UTC(lpYear, lpMonth - 1, lpDay, lpHour, lpMinute);
     const diffMinutes = Math.round((targetTimeMs - localTimeMs) / (60 * 1000));
-    const diffHours = diffMinutes / 60;
 
     let diffLabel = `0${unit}`;
-    if (diffHours > 0) {
-      const numStr = Number.isInteger(diffHours) ? diffHours.toString() : diffHours.toFixed(1).replace(/\.0$/, '');
-      diffLabel = `+${numStr}${unit}`;
-    } else if (diffHours < 0) {
-      const numStr = Number.isInteger(diffHours) ? diffHours.toString() : diffHours.toFixed(1).replace(/\.0$/, '');
-      diffLabel = `${numStr}${unit}`;
+    if (diffMinutes !== 0) {
+      if (diffMinutes % 60 === 0) {
+        const h = diffMinutes / 60;
+        diffLabel = `${h > 0 ? '+' : ''}${h}${unit}`;
+      } else {
+        const sign = diffMinutes > 0 ? '+' : '-';
+        const absMin = Math.abs(diffMinutes);
+        const h = Math.floor(absMin / 60);
+        const m = absMin % 60;
+        diffLabel = `${sign}${h}:${String(m).padStart(2, '0')}`;
+      }
     }
 
     return {
       diffLabel,
       dayRelation,
       isDaytime,
-      isWorkHours
+      isWorkHours,
+      isValid: true
     };
   } catch {
     return {
       diffLabel: `0${unit}`,
       dayRelation: 'today',
       isDaytime: true,
-      isWorkHours: false
+      isWorkHours: false,
+      isValid: false
     };
+  }
+}
+
+function getLiveUtcOffset(zone: string, refDate: Date): string | null {
+  try {
+    const opts: Intl.DateTimeFormatOptions = { timeZoneName: 'longOffset' };
+    if (zone && zone !== 'local') {
+      opts.timeZone = zone;
+    }
+    const parts = new Intl.DateTimeFormat('en-US', opts).formatToParts(refDate);
+    const val = parts.find(p => p.type === 'timeZoneName')?.value;
+    return val ? val.replace('GMT', 'UTC') : null;
+  } catch {
+    return null;
   }
 }
 
@@ -523,7 +544,11 @@ export default function WorldClock() {
               textAlign: 'right'
             }}
           >
-            {offsetHours > 0 ? `+${offsetHours}h` : offsetHours < 0 ? `${offsetHours}h` : '0h'}
+            {offsetHours > 0
+              ? `+${offsetHours}${t(language as Lang, 'wcHourShort')}`
+              : offsetHours < 0
+                ? `${offsetHours}${t(language as Lang, 'wcHourShort')}`
+                : `0${t(language as Lang, 'wcHourShort')}`}
           </span>
           <button
             type="button"
@@ -639,6 +664,7 @@ export default function WorldClock() {
       <div className="custom-scrollbar" style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px' }}>
         {clocks.map((clock, index) => {
           const diff = getTimeZoneDiffLabel(clock.zone, displayedTime, language === 'ru');
+          const liveUtcOffset = diff.isValid ? getLiveUtcOffset(clock.zone, displayedTime) : null;
           const isEditing = editingId === clock.id;
 
           const dayRelationText =
@@ -746,59 +772,79 @@ export default function WorldClock() {
                     {formatDate(displayedTime, clock.zone)}
                   </span>
 
-                  {/* Offset Badge */}
-                  <span
-                    style={{
-                      background: 'rgba(255, 255, 255, 0.08)',
-                      border: '1px solid var(--glass-border)',
-                      padding: '1px 6px',
-                      borderRadius: '4px',
-                      fontSize: '0.8em',
-                      fontWeight: 600
-                    }}
-                  >
-                    {diff.diffLabel}
-                  </span>
+                  {/* Offset, Day Relation, Day/Night & Work Hours Badges (only for valid timezones) */}
+                  {diff.isValid && (
+                    <>
+                      {liveUtcOffset && (
+                        <span
+                          style={{
+                            background: 'rgba(255, 255, 255, 0.06)',
+                            border: '1px solid var(--glass-border)',
+                            padding: '1px 6px',
+                            borderRadius: '4px',
+                            fontSize: '0.78em',
+                            color: 'var(--text-muted)'
+                          }}
+                        >
+                          {liveUtcOffset}
+                        </span>
+                      )}
 
-                  {/* Day Relation (Today / Tomorrow / Yesterday) */}
-                  <span
-                    style={{
-                      background: 'rgba(255, 255, 255, 0.05)',
-                      padding: '1px 6px',
-                      borderRadius: '4px',
-                      fontSize: '0.8em',
-                      color: 'var(--text-muted)'
-                    }}
-                  >
-                    {dayRelationText}
-                  </span>
+                      {/* Offset Badge */}
+                      <span
+                        style={{
+                          background: 'rgba(255, 255, 255, 0.08)',
+                          border: '1px solid var(--glass-border)',
+                          padding: '1px 6px',
+                          borderRadius: '4px',
+                          fontSize: '0.8em',
+                          fontWeight: 600
+                        }}
+                      >
+                        {diff.diffLabel}
+                      </span>
 
-                  {/* Day / Night Indicator */}
-                  <span
-                    title={diff.isDaytime ? 'Day' : 'Night'}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      color: diff.isDaytime ? '#f59e0b' : '#818cf8'
-                    }}
-                  >
-                    {diff.isDaytime ? <Sun size={14} /> : <Moon size={14} />}
-                  </span>
+                      {/* Day Relation (Today / Tomorrow / Yesterday) */}
+                      <span
+                        style={{
+                          background: 'rgba(255, 255, 255, 0.05)',
+                          padding: '1px 6px',
+                          borderRadius: '4px',
+                          fontSize: '0.8em',
+                          color: 'var(--text-muted)'
+                        }}
+                      >
+                        {dayRelationText}
+                      </span>
 
-                  {/* Work Hours Badge */}
-                  {diff.isWorkHours && (
-                    <span
-                      style={{
-                        fontSize: '0.75em',
-                        padding: '1px 6px',
-                        borderRadius: '4px',
-                        background: 'rgba(34, 197, 94, 0.16)',
-                        color: '#22c55e',
-                        fontWeight: 600
-                      }}
-                    >
-                      {t(language as Lang, 'wcWorkHours')}
-                    </span>
+                      {/* Day / Night Indicator */}
+                      <span
+                        title={diff.isDaytime ? t(language as Lang, 'wcDay') : t(language as Lang, 'wcNight')}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          color: diff.isDaytime ? '#f59e0b' : '#818cf8'
+                        }}
+                      >
+                        {diff.isDaytime ? <Sun size={14} /> : <Moon size={14} />}
+                      </span>
+
+                      {/* Work Hours Badge */}
+                      {diff.isWorkHours && (
+                        <span
+                          style={{
+                            fontSize: '0.75em',
+                            padding: '1px 6px',
+                            borderRadius: '4px',
+                            background: 'rgba(34, 197, 94, 0.16)',
+                            color: '#22c55e',
+                            fontWeight: 600
+                          }}
+                        >
+                          {t(language as Lang, 'wcWorkHours')}
+                        </span>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
@@ -812,8 +858,8 @@ export default function WorldClock() {
                   className="win-btn"
                   onClick={() => moveClock(index, -1)}
                   disabled={index === 0}
-                  title="Move up"
-                  aria-label="Move up"
+                  title={t(language as Lang, 'wcMoveUp')}
+                  aria-label={t(language as Lang, 'wcMoveUp')}
                   style={{
                     width: '26px',
                     height: '26px',
@@ -831,8 +877,8 @@ export default function WorldClock() {
                   className="win-btn"
                   onClick={() => moveClock(index, 1)}
                   disabled={index === clocks.length - 1}
-                  title="Move down"
-                  aria-label="Move down"
+                  title={t(language as Lang, 'wcMoveDown')}
+                  aria-label={t(language as Lang, 'wcMoveDown')}
                   style={{
                     width: '26px',
                     height: '26px',

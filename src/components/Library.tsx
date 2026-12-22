@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useWindowSize } from '../hooks/useWindowSize';
 import { TOOLS_REGISTRY } from '../config/toolsRegistry';
+import { pluginFileUrl } from '../utils/pluginUrl';
 import type { PluginManifest } from '../types/global';
 
 interface LibraryProps {
@@ -21,6 +22,7 @@ interface LibraryProps {
 interface LibraryToolItem {
   id: string;
   icon: LucideIcon;
+  iconUrl?: string;
   name: string;
   customAction?: () => void;
   isPlugin?: boolean;
@@ -89,7 +91,7 @@ function reorderIds(list: string[], draggedId: string, targetId: string): string
 }
 
 export default function Library({ onOpenTool, openPaint, takeScreenshot, plugins = [] }: LibraryProps) {
-  const { language, activeTools, pinnedTools, pinnedOrder, updateSettings, libraryFolders, libraryOrder } = useSettings();
+  const { language, activeTools, extendedMode, pinnedTools, pinnedOrder, updateSettings, libraryFolders, libraryOrder } = useSettings();
   const lang = language as Lang;
   const { isSm } = useWindowSize();
 
@@ -105,16 +107,19 @@ export default function Library({ onOpenTool, openPaint, takeScreenshot, plugins
     if (!activeFolderId) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (editingFolderId) {
+          setEditingFolderId(null);
+          return;
+        }
         setActiveFolderId(null);
-        setEditingFolderId(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeFolderId]);
+  }, [activeFolderId, editingFolderId]);
 
   const allTools: LibraryToolItem[] = TOOLS_REGISTRY
-    .filter(tool => !['library', 'settings', 'image-editor'].includes(tool.id))
+    .filter(tool => !['library', 'settings', 'image-editor', 'wallpaper'].includes(tool.id))
     .map(tool => {
       const nameKey = TOOL_NAME_KEYS[tool.id];
       return {
@@ -127,18 +132,24 @@ export default function Library({ onOpenTool, openPaint, takeScreenshot, plugins
       };
     });
 
-  const isToolActive = (id: string): boolean =>
-    Object.prototype.hasOwnProperty.call(activeTools, id) &&
-    activeTools[id as keyof typeof activeTools];
+  const isToolActive = (id: string): boolean => {
+    if (id === 'wallpaper') return false;
+    if (id === 'numismatics' && !extendedMode) return false;
+    return Object.prototype.hasOwnProperty.call(activeTools, id) &&
+      activeTools[id as keyof typeof activeTools];
+  };
 
   const coreTools = allTools.filter(tool => isToolActive(tool.id));
 
   const pluginTools: LibraryToolItem[] = plugins.map(p => {
     let IconComp: LucideIcon = LayoutGrid;
     if (p.icon === 'Box') IconComp = LayoutGrid;
+    const hasImageIcon = Boolean(p.icon && p.absolutePath && /\.(png|jpe?g|svg|webp|gif|ico)$/i.test(p.icon));
+    const iconUrl = hasImageIcon && p.absolutePath && p.icon ? pluginFileUrl(p.absolutePath, p.icon) : undefined;
     return {
       id: `plugin-${p.id}`,
       icon: IconComp,
+      iconUrl,
       name: p.name || t(lang, 'libUnknownPlugin'),
       isPlugin: true
     };
@@ -156,15 +167,16 @@ export default function Library({ onOpenTool, openPaint, takeScreenshot, plugins
     ...defaultRootIds.filter(id => !savedOrder.includes(id)),
   ];
 
+  const effectiveFilterMode: FilterMode = filterMode === 'plugins' && pluginTools.length === 0 ? 'all' : filterMode;
   const q = searchQuery.trim().toLowerCase();
-  const isFiltering = q.length > 0 || filterMode !== 'all';
+  const isFiltering = q.length > 0 || effectiveFilterMode !== 'all';
 
   const matchesToolFilter = (tool: LibraryToolItem) => {
     const matchesSearch = !q || tool.name.toLowerCase().includes(q) || tool.id.toLowerCase().includes(q);
     const matchesMode =
-      filterMode === 'all' ||
-      (filterMode === 'pinned' && Boolean(pinnedTools[tool.id])) ||
-      (filterMode === 'plugins' && Boolean(tool.isPlugin));
+      effectiveFilterMode === 'all' ||
+      (effectiveFilterMode === 'pinned' && Boolean(pinnedTools[tool.id])) ||
+      (effectiveFilterMode === 'plugins' && Boolean(tool.isPlugin));
     return matchesSearch && matchesMode;
   };
 
@@ -212,8 +224,13 @@ export default function Library({ onOpenTool, openPaint, takeScreenshot, plugins
 
   const saveFolderName = () => {
     if (!editingFolderId) return;
+    const trimmed = folderNameInput.trim();
+    if (!trimmed) {
+      setEditingFolderId(null);
+      return;
+    }
     updateSettings({
-      libraryFolders: folders.map(f => f.id === editingFolderId ? { ...f, name: folderNameInput } : f)
+      libraryFolders: folders.map(f => f.id === editingFolderId ? { ...f, name: trimmed } : f)
     });
     setEditingFolderId(null);
   };
@@ -356,7 +373,11 @@ export default function Library({ onOpenTool, openPaint, takeScreenshot, plugins
           </span>
         )}
         <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: 'var(--hover-bg)', border: '1px solid var(--glass-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)' }}>
-          <tool.icon size={24} />
+          {tool.iconUrl ? (
+            <img src={tool.iconUrl} alt={tool.name} style={{ width: '28px', height: '28px', objectFit: 'contain' }} />
+          ) : (
+            <tool.icon size={24} />
+          )}
         </div>
         <div style={{ fontSize: '0.85em', fontWeight: 500, textAlign: 'center', color: 'var(--text-main)', width: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {tool.name}
@@ -415,7 +436,11 @@ export default function Library({ onOpenTool, openPaint, takeScreenshot, plugins
         }}>
           {miniTools.map((tool, i) => (
             <div key={i} style={{ color: 'var(--accent)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <tool.icon size={14} />
+              {tool.iconUrl ? (
+                <img src={tool.iconUrl} alt={tool.name} style={{ width: '14px', height: '14px', objectFit: 'contain' }} />
+              ) : (
+                <tool.icon size={14} />
+              )}
             </div>
           ))}
         </div>
@@ -514,7 +539,7 @@ export default function Library({ onOpenTool, openPaint, takeScreenshot, plugins
               { id: 'pinned' as const, label: t(lang, 'libFilterPinned') },
               ...(pluginTools.length > 0 ? [{ id: 'plugins' as const, label: t(lang, 'libFilterPlugins') }] : []),
             ]).map((tab) => {
-              const active = filterMode === tab.id;
+              const active = effectiveFilterMode === tab.id;
               return (
                 <button
                   type="button"
@@ -563,6 +588,9 @@ export default function Library({ onOpenTool, openPaint, takeScreenshot, plugins
 
         return (
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={folder.name}
             style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}
             onClick={() => setActiveFolderId(null)}
             onDragOver={(e) => e.preventDefault()}
@@ -576,7 +604,13 @@ export default function Library({ onOpenTool, openPaint, takeScreenshot, plugins
                     value={folderNameInput}
                     onChange={e => setFolderNameInput(e.target.value)}
                     onBlur={saveFolderName}
-                    onKeyDown={e => e.key === 'Enter' && saveFolderName()}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') saveFolderName();
+                      else if (e.key === 'Escape') {
+                        e.stopPropagation();
+                        setEditingFolderId(null);
+                      }
+                    }}
                     style={{ background: 'var(--bg-card)', border: '1px solid var(--accent)', color: 'var(--text-main)', padding: '5px 10px', borderRadius: '8px', outline: 'none', fontSize: '18px', fontWeight: 'bold' }}
                   />
                 ) : (

@@ -9,12 +9,239 @@ import { et } from '../i18n';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-export async function takeScreenshot(multiMode: boolean = false) {
+let isCapturing = false;
+let delayedCaptureTimer: ReturnType<typeof setTimeout> | null = null;
+let countdownWindow: BrowserWindow | null = null;
+let countdownInterval: ReturnType<typeof setInterval> | null = null;
+
+export function cancelDelayedScreenshot(restoreCompactMain = false): void {
+  if (delayedCaptureTimer) {
+    clearTimeout(delayedCaptureTimer);
+    delayedCaptureTimer = null;
+  }
+  if (countdownInterval) {
+    clearInterval(countdownInterval);
+    countdownInterval = null;
+  }
+  if (countdownWindow && !countdownWindow.isDestroyed()) {
+    countdownWindow.destroy();
+  }
+  countdownWindow = null;
+
+  if (restoreCompactMain && appState.isAppCompact && appState.previewWindows.length === 0) {
+    appState.mainWindow?.show();
+  }
+}
+
+export function scheduleDelayedScreenshot(
+  delaySec: number,
+  multiMode: boolean,
+  allDisplays?: boolean
+): void {
+  cancelDelayedScreenshot(false);
+  const safeDelay = Math.max(1, Math.min(30, Math.round(Number(delaySec) || 0)));
+
+  if (appState.selectWindow && !appState.selectWindow.isDestroyed()) {
+    appState.selectWindow.hide();
+  }
+  if (appState.isAppCompact) {
+    appState.mainWindow?.hide();
+  }
+
+  const workArea = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  const winWidth = 176;
+  const winHeight = 64;
+  const win = new BrowserWindow({
+    width: winWidth,
+    height: winHeight,
+    x: workArea.x + Math.round((workArea.width - winWidth) / 2),
+    y: workArea.y + 18,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    focusable: false,
+    resizable: false,
+    hasShadow: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.mjs'),
+      contextIsolation: true,
+    },
+  });
+
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.setAlwaysOnTop(true, 'screen-saver');
+  countdownWindow = win;
+
+  if (process.env.VITE_DEV_SERVER_URL) {
+    win.loadURL(`${process.env.VITE_DEV_SERVER_URL}#/screenshot-countdown?sec=${safeDelay}`);
+  } else {
+    win.loadFile(path.join(process.env.DIST as string, 'index.html'), {
+      hash: `/screenshot-countdown?sec=${safeDelay}`,
+    });
+  }
+
+  win.on('closed', () => {
+    if (countdownWindow === win) {
+      countdownWindow = null;
+    }
+  });
+
+  let remaining = safeDelay;
+  countdownInterval = setInterval(() => {
+    remaining -= 1;
+    if (remaining > 0) {
+      if (countdownWindow && !countdownWindow.isDestroyed()) {
+        countdownWindow.webContents.send('screenshot-countdown-tick', remaining);
+      }
+      return;
+    }
+    if (countdownInterval) {
+      clearInterval(countdownInterval);
+      countdownInterval = null;
+    }
+    if (countdownWindow && !countdownWindow.isDestroyed()) {
+      countdownWindow.destroy();
+    }
+    countdownWindow = null;
+
+    // Wait briefly so Windows DWM removes the countdown pill before desktopCapturer grabs the frame
+    delayedCaptureTimer = setTimeout(() => {
+      delayedCaptureTimer = null;
+      void takeScreenshot(multiMode, allDisplays);
+    }, 90);
+  }, 1000);
+}
+
+async function captureAllDisplaysBundle() {
+  const displays = screen.getAllDisplays();
+  if (displays.length === 0) {
+    throw new Error('No displays available');
+  }
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  let maxPhysW = 1;
+  let maxPhysH = 1;
+
+  for (const d of displays) {
+    minX = Math.min(minX, d.bounds.x);
+    minY = Math.min(minY, d.bounds.y);
+    maxX = Math.max(maxX, d.bounds.x + d.bounds.width);
+    maxY = Math.max(maxY, d.bounds.y + d.bounds.height);
+    const sf = d.scaleFactor || 1;
+    maxPhysW = Math.max(maxPhysW, Math.round(d.size.width * sf));
+    maxPhysH = Math.max(maxPhysH, Math.round(d.size.height * sf));
+  }
+
+  const sources = await desktopCapturer.getSources({
+    types: ['screen'],
+    thumbnailSize: { width: maxPhysW, height: maxPhysH },
+  });
+  if (sources.length === 0) {
+    throw new Error('No screen sources found');
+  }
+
+  const tiles = displays.map((d, idx) => {
+    const src = sources.find((s) => s.display_id === d.id.toString()) || sources[idx] || sources[0];
+    return {
+      id: d.id,
+      bounds: d.bounds,
+      scaleFactor: d.scaleFactor || 1,
+      dataUrl: src.thumbnail.toDataURL(),
+    };
+  });
+
+  return {
+    virtualBounds: {
+      x: minX,
+      y: minY,
+      width: Math.max(1, maxX - minX),
+      height: Math.max(1, maxY - minY),
+    },
+    displays: tiles,
+  };
+}
+
+function ensureSelectWindow(bounds: Electron.Rectangle): BrowserWindow {
+  if (!appState.selectWindow || appState.selectWindow.isDestroyed()) {
+    appState.selectWindow = new BrowserWindow({
+      x: bounds.x,
+      y: bounds.y,
+      width: bounds.width,
+      height: bounds.height,
+      frame: false,
+      transparent: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      enableLargerThanScreen: true,
+      resizable: false,
+      show: false,
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.mjs'),
+        contextIsolation: true,
+      },
+    });
+    appState.selectWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    appState.selectWindow.setAlwaysOnTop(true, 'screen-saver');
+    if (process.env.VITE_DEV_SERVER_URL) {
+      appState.selectWindow.loadURL(process.env.VITE_DEV_SERVER_URL + '#/screenshot-select');
+    } else {
+      appState.selectWindow.loadFile(path.join(process.env.DIST as string, 'index.html'), { hash: '/screenshot-select' });
+    }
+    appState.selectWindow.on('close', (e) => {
+      if (!appState.isQuitting) {
+        e.preventDefault();
+        appState.selectWindow?.hide();
+        if (appState.isAppCompact && appState.previewWindows.length === 0) appState.mainWindow?.show();
+      }
+    });
+  } else {
+    appState.selectWindow.setResizable(true);
+    appState.selectWindow.setBounds(bounds);
+    appState.selectWindow.setResizable(false);
+  }
+  return appState.selectWindow;
+}
+
+export async function takeScreenshot(multiMode: boolean = false, allDisplaysOverride?: boolean) {
+  cancelDelayedScreenshot(false);
+  if (isCapturing) return;
+  isCapturing = true;
   appState.currentMultiMode = multiMode;
-  clipboard.clear();
   if (appState.isAppCompact) appState.mainWindow?.hide();
-  
+
   try {
+    const allDisplays = screen.getAllDisplays();
+    const useAllDisplays = Boolean(allDisplaysOverride ?? appState.currentAllDisplays) && allDisplays.length > 1;
+
+    if (useAllDisplays) {
+      const bundle = await captureAllDisplaysBundle();
+      const hadSelectWin = Boolean(appState.selectWindow && !appState.selectWindow.isDestroyed());
+      const selectWin = ensureSelectWindow(bundle.virtualBounds);
+      const payload = { ...bundle, autoCapture: Boolean(appState.currentFastMode) };
+
+      if (!hadSelectWin) {
+        selectWin.webContents.once('did-finish-load', () => {
+          if (!selectWin || selectWin.isDestroyed()) return;
+          selectWin.webContents.send('load-screenshot-displays', payload);
+          if (!appState.currentFastMode) {
+            selectWin.show();
+            selectWin.focus();
+          }
+        });
+      } else {
+        selectWin.webContents.send('load-screenshot-displays', payload);
+        if (!appState.currentFastMode) {
+          selectWin.show();
+          selectWin.focus();
+        }
+      }
+      return;
+    }
+
     const currentDisplay = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     const scaleFactor = currentDisplay.scaleFactor;
     const sources = await desktopCapturer.getSources({
@@ -51,70 +278,87 @@ export async function takeScreenshot(multiMode: boolean = false) {
       return;
     }
     
-    if (!appState.selectWindow || appState.selectWindow.isDestroyed()) {
-      appState.selectWindow = new BrowserWindow({
-        x: currentDisplay.bounds.x,
-        y: currentDisplay.bounds.y,
-        width: currentDisplay.bounds.width,
-        height: currentDisplay.bounds.height,
-        frame: false,
-        transparent: true,
-        alwaysOnTop: true,
-        skipTaskbar: true,
-        enableLargerThanScreen: true,
-        resizable: false,
-        show: false,
-        webPreferences: {
-          preload: path.join(__dirname, 'preload.mjs'),
-          contextIsolation: true,
-        }
-      });
-      appState.selectWindow.setAlwaysOnTop(true, 'screen-saver');
-      if (process.env.VITE_DEV_SERVER_URL) {
-        appState.selectWindow.loadURL(process.env.VITE_DEV_SERVER_URL + '#/screenshot-select');
-      } else {
-        appState.selectWindow.loadFile(path.join(process.env.DIST as string, 'index.html'), { hash: '/screenshot-select' });
-      }
-      
-      appState.selectWindow.webContents.on('did-finish-load', () => {
-        appState.selectWindow?.webContents.send('load-screenshot-data', dataUrl);
-        appState.selectWindow?.show();
-      });
-      
-      appState.selectWindow.on('close', (e) => {
-        if (!appState.isQuitting) {
-          e.preventDefault();
-          appState.selectWindow?.hide();
-          if (appState.isAppCompact && appState.previewWindows.length === 0) appState.mainWindow?.show();
-        }
+    const hadSelectWin = Boolean(appState.selectWindow && !appState.selectWindow.isDestroyed());
+    const selectWin = ensureSelectWindow(currentDisplay.bounds);
+    if (!hadSelectWin) {
+      selectWin.webContents.once('did-finish-load', () => {
+        if (!selectWin || selectWin.isDestroyed()) return;
+        selectWin.webContents.send('load-screenshot-data', dataUrl);
+        selectWin.show();
+        selectWin.focus();
       });
     } else {
-      appState.selectWindow.setResizable(true);
-      appState.selectWindow.setBounds(currentDisplay.bounds);
-      appState.selectWindow.setResizable(false);
-      appState.selectWindow.webContents.send('load-screenshot-data', dataUrl);
-      appState.selectWindow.show();
+      selectWin.webContents.send('load-screenshot-data', dataUrl);
+      selectWin.show();
+      selectWin.focus();
     }
   } catch (err) {
     console.error('Screenshot failed:', err);
     if (appState.isAppCompact) appState.mainWindow?.show();
+  } finally {
+    isCapturing = false;
   }
 }
 
 export function initScreenshotManager() {
   ipcMain.on('close-preview-window', (event) => {
+      cancelDelayedScreenshot(false);
       const win = BrowserWindow.fromWebContents(event.sender);
       if (win && !win.isDestroyed()) {
         win.close();
       }
   });
 
-  ipcMain.on('cropped-screenshot', (_event, croppedDataUrl: string, multiMode: boolean) => {
+  ipcMain.on('cancel-screenshot-countdown', () => {
+    cancelDelayedScreenshot(true);
+  });
+
+  ipcMain.on('recapture-screenshot-delayed', (_event, delaySec: number, allDisplays?: boolean) => {
+    scheduleDelayedScreenshot(
+      delaySec,
+      appState.currentMultiMode,
+      typeof allDisplays === 'boolean' ? allDisplays : appState.currentAllDisplays
+    );
+  });
+
+  ipcMain.on('capture-all-displays', async (_event, autoCapture = false) => {
+    if (isCapturing) return;
+    isCapturing = true;
+    try {
+      if (appState.selectWindow && !appState.selectWindow.isDestroyed() && appState.selectWindow.isVisible()) {
+        appState.selectWindow.hide();
+        await new Promise((r) => setTimeout(r, 80));
+      }
+      const bundle = await captureAllDisplaysBundle();
+      const selectWin = ensureSelectWindow(autoCapture ? screen.getPrimaryDisplay().bounds : bundle.virtualBounds);
+      selectWin.webContents.send('load-screenshot-displays', { ...bundle, autoCapture: Boolean(autoCapture) });
+      if (!autoCapture) {
+        selectWin.show();
+        selectWin.focus();
+      }
+    } catch (err) {
+      console.error('Capture all displays failed:', err);
+    } finally {
+      isCapturing = false;
+    }
+  });
+
+  ipcMain.on('cropped-screenshot', (_event, croppedDataUrl: string, multiMode: boolean, action?: 'preview' | 'copy' | 'editor') => {
     if (appState.selectWindow) appState.selectWindow.hide();
     
-    if (appState.currentFastMode) {
+    if (action === 'copy' || (!action && appState.currentFastMode)) {
       const image = nativeImage.createFromDataURL(croppedDataUrl);
       clipboard.writeImage(image);
+      if (appState.currentFastMode && appState.currentSaveToDisk) {
+        try {
+          const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+          const fileName = `Screenshot-${timestamp}.png`;
+          const savePath = appState.currentCustomFolder ? path.join(appState.currentCustomFolder, fileName) : path.join(app.getPath('pictures'), fileName);
+          fs.writeFileSync(savePath, image.toPNG());
+        } catch (e) {
+          console.error('Failed to save cropped screenshot:', e);
+        }
+      }
       if (!multiMode) {
         appState.previewWindows.forEach(win => {
           if (!win.isDestroyed()) win.close();
@@ -124,6 +368,21 @@ export function initScreenshotManager() {
       if (appState.isAppCompact && appState.previewWindows.length === 0) appState.mainWindow?.show();
       
       showCustomNotification(et('screenshotTitle'), et('screenshotSavedClipboard'), croppedDataUrl);
+      return;
+    }
+
+    if (action === 'editor') {
+      const existingWin = appState.toolWindows['image-editor'];
+      if (existingWin && !existingWin.isDestroyed()) {
+        appState.pendingEditorImage = null;
+        existingWin.show();
+        existingWin.focus();
+        existingWin.webContents.send('load-screenshot-data', croppedDataUrl);
+      } else {
+        appState.pendingEditorImage = croppedDataUrl;
+        openToolWin('image-editor');
+      }
+      if (appState.isAppCompact && appState.previewWindows.length === 0) appState.mainWindow?.show();
       return;
     }
 
@@ -149,40 +408,77 @@ export function initScreenshotManager() {
       }
     });
       
+    newPreviewWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+
     if (process.env.VITE_DEV_SERVER_URL) {
       newPreviewWindow.loadURL(process.env.VITE_DEV_SERVER_URL + '#/preview');
     } else {
       newPreviewWindow.loadFile(path.join(process.env.DIST as string, 'index.html'), { hash: '/screenshot-preview' });
     }
     
-    newPreviewWindow.webContents.on('did-finish-load', () => {
-      newPreviewWindow?.webContents.send('load-screenshot-data', croppedDataUrl);
-      newPreviewWindow?.show();
+    newPreviewWindow.webContents.once('did-finish-load', () => {
+      if (newPreviewWindow.isDestroyed()) return;
+      newPreviewWindow.webContents.send('load-screenshot-data', croppedDataUrl);
+      newPreviewWindow.show();
     });
     
     newPreviewWindow.on('closed', () => {
       appState.previewWindows = appState.previewWindows.filter(w => w !== newPreviewWindow);
-      if (appState.isAppCompact && !appState.selectWindow && appState.previewWindows.length === 0) appState.mainWindow?.show();
+      const selectHidden = !appState.selectWindow || appState.selectWindow.isDestroyed() || !appState.selectWindow.isVisible();
+      if (appState.isAppCompact && selectHidden && appState.previewWindows.length === 0) {
+        appState.mainWindow?.show();
+      }
     });
 
     appState.previewWindows.push(newPreviewWindow);
   });
 
-  ipcMain.on('take-screenshot', (_event, multiMode: boolean = false, fastMode = false, delay = 0, saveToDisk = true, customFolder: string | null = null) => {
+  ipcMain.on('take-screenshot', (_event, multiMode: boolean = false, fastMode = false, delay = 0, saveToDisk = true, customFolder: string | null = null, allDisplays = false) => {
     appState.currentFastMode = fastMode;
     appState.currentSaveToDisk = saveToDisk;
     appState.currentCustomFolder = customFolder;
+    appState.currentAllDisplays = Boolean(allDisplays);
     if (delay > 0) {
-      if (appState.isAppCompact) appState.mainWindow?.hide();
-      setTimeout(() => {
-        takeScreenshot(multiMode);
-      }, delay * 1000);
+      scheduleDelayedScreenshot(delay, multiMode, Boolean(allDisplays));
     } else {
-      takeScreenshot(multiMode);
+      takeScreenshot(multiMode, Boolean(allDisplays));
     }
   });
 
+  ipcMain.handle(
+    'save-image-file',
+    async (event, dataUrl: string, defaultFilename: string, format: 'png' | 'jpeg' | 'webp') => {
+      if (typeof dataUrl !== 'string' || !['png', 'jpeg', 'webp'].includes(format)) {
+        return { saved: false, error: 'Invalid image payload' };
+      }
+      try {
+        const ownerWin = BrowserWindow.fromWebContents(event.sender);
+        const safeName = typeof defaultFilename === 'string' && defaultFilename.trim()
+          ? path.basename(defaultFilename.trim())
+          : `image.${format}`;
+        const dialogOpts: Electron.SaveDialogOptions = {
+          title: et('saveScreenshotTitle'),
+          defaultPath: safeName,
+          filters: [{ name: format.toUpperCase(), extensions: [format] }],
+        };
+        const { canceled, filePath } = ownerWin && !ownerWin.isDestroyed()
+          ? await dialog.showSaveDialog(ownerWin, dialogOpts)
+          : await dialog.showSaveDialog(dialogOpts);
+        if (canceled || !filePath) {
+          return { saved: false, canceled: true };
+        }
+        const base64Data = dataUrl.replace(/^data:image\/\w+;base64,/, '');
+        const buffer = Buffer.from(base64Data, 'base64');
+        await fs.promises.writeFile(filePath, buffer);
+        return { saved: true };
+      } catch (err: unknown) {
+        return { saved: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    },
+  );
+
   ipcMain.on('show-screenshot-menu', (event, dataUrl: string, strings?: { saveAs?: string; copy?: string; openPaint?: string }) => {
+    const ownerWindow = BrowserWindow.fromWebContents(event.sender) ?? undefined;
     const template: Electron.MenuItemConstructorOptions[] = [
       {
         label: strings?.saveAs || et('saveAs'),
@@ -193,9 +489,13 @@ export function initScreenshotManager() {
             filters: [{ name: 'Images', extensions: ['png'] }]
           });
           if (filePath) {
-            const base64Data = dataUrl.replace(/^data:image\/\w+;base64,/, "");
-            const buffer = Buffer.from(base64Data, 'base64');
-            fs.writeFileSync(filePath, buffer);
+            try {
+              const base64Data = dataUrl.replace(/^data:image\/\w+;base64,/, "");
+              const buffer = Buffer.from(base64Data, 'base64');
+              fs.writeFileSync(filePath, buffer);
+            } catch (err) {
+              console.error('Failed to save screenshot:', err);
+            }
           }
         }
       },
@@ -209,24 +509,23 @@ export function initScreenshotManager() {
       {
         label: strings?.openPaint || et('openInEditor'),
         click: () => {
-          appState.pendingEditorImage = dataUrl;
           const existingWin = appState.toolWindows['image-editor'];
           if (existingWin && !existingWin.isDestroyed()) {
+            appState.pendingEditorImage = null;
             existingWin.show();
             existingWin.focus();
             existingWin.webContents.send('load-screenshot-data', dataUrl);
           } else {
+            appState.pendingEditorImage = dataUrl;
             openToolWin('image-editor');
           }
-          const win = appState.previewWindows.length > 0 ? appState.previewWindows[appState.previewWindows.length - 1] : appState.mainWindow;
-          if (win && win instanceof BrowserWindow) {
-              win.close();
+          if (ownerWindow && !ownerWindow.isDestroyed() && appState.previewWindows.includes(ownerWindow)) {
+            ownerWindow.close();
           }
         }
       }
     ];
     const menu = Menu.buildFromTemplate(template);
-    const ownerWindow = BrowserWindow.fromWebContents(event.sender) ?? undefined;
     menu.popup({ window: ownerWindow });
   });
 }

@@ -13,7 +13,7 @@ const formatSeconds = (lang: Lang, n: number): string => {
 const SCREENSHOT_DELAYS = [1, 2, 3, 4, 5, 10];
 
 const SettingsToolsTab: React.FC = () => {
-  const { pomodoroEnabled, pomodoroWork, pomodoroBreak, multiScreenshot, fastScreenshot, saveFastScreenshotDisk, customScreenshotFolder, screenshotDelay, updateSettings, language } = useSettings();
+  const { pomodoroEnabled, pomodoroWork, pomodoroBreak, multiScreenshot, fastScreenshot, screenshotAllDisplays, saveFastScreenshotDisk, customScreenshotFolder, screenshotDelay, updateSettings, language } = useSettings();
 
   return (
     <div className="settings-section" style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
@@ -35,7 +35,7 @@ const SettingsToolsTab: React.FC = () => {
              className="task-input" 
              style={{ width: '80px' }} 
              value={pomodoroWork} 
-             onChange={e => updateSettings({ pomodoroWork: parseInt(e.target.value) || 1 })} 
+             onChange={e => updateSettings({ pomodoroWork: Math.max(1, parseInt(e.target.value, 10) || 1) })} 
              min="1"
           />
         </div>
@@ -46,7 +46,7 @@ const SettingsToolsTab: React.FC = () => {
              className="task-input" 
              style={{ width: '80px' }} 
              value={pomodoroBreak} 
-             onChange={e => updateSettings({ pomodoroBreak: parseInt(e.target.value) || 1 })} 
+             onChange={e => updateSettings({ pomodoroBreak: Math.max(1, parseInt(e.target.value, 10) || 1) })} 
              min="1"
           />
         </div>
@@ -63,7 +63,7 @@ const SettingsToolsTab: React.FC = () => {
         {t(language as Lang, 'multiScreenshot')}
       </label>
 
-      <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', marginBottom: '15px' }}>
+      <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', marginBottom: '10px' }}>
         <input 
           type="checkbox" 
           checked={fastScreenshot} 
@@ -72,6 +72,19 @@ const SettingsToolsTab: React.FC = () => {
         />
         {t(language as Lang, 'fastScreenshot')}
       </label>
+
+      <div className="setting-item" style={{ marginBottom: '15px' }}>
+        <div>
+          <div style={{ fontWeight: 500, color: 'var(--text-main)' }}>{t(language as Lang, 'screenshotAllDisplays')}</div>
+          <div style={{ fontSize: '0.85em', color: 'var(--text-muted)', marginTop: 4 }}>
+            {t(language as Lang, 'screenshotAllDisplaysDesc')}
+          </div>
+        </div>
+        <label className="toggle">
+          <input type="checkbox" checked={screenshotAllDisplays} onChange={(e) => updateSettings({ screenshotAllDisplays: e.target.checked })} />
+          <span className="slider round"></span>
+        </label>
+      </div>
 
       <div className="setting-item" style={{ marginBottom: '15px' }}>
         <div>
@@ -94,12 +107,19 @@ const SettingsToolsTab: React.FC = () => {
               {customScreenshotFolder || t(language as Lang, 'toolsDefaultFolder')}
             </div>
           </div>
-          <button className="action-btn outline" onClick={async () => {
-            const folder = await window.electronAPI?.selectFolder();
-            if (folder) updateSettings({ customScreenshotFolder: folder });
-          }}>
-            {t(language as Lang, 'toolsSelectFolder')}
-          </button>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button className="action-btn outline" onClick={async () => {
+              const folder = await window.electronAPI?.selectFolder();
+              if (folder) updateSettings({ customScreenshotFolder: folder });
+            }}>
+              {t(language as Lang, 'toolsSelectFolder')}
+            </button>
+            {customScreenshotFolder && (
+              <button className="action-btn outline" onClick={() => updateSettings({ customScreenshotFolder: null })}>
+                {t(language as Lang, 'toolsResetFolder')}
+              </button>
+            )}
+          </div>
         </div>
       )}
 

@@ -3,26 +3,45 @@ import { useSettings, defaultSettings, type SettingsState } from '../../contexts
 import { t, type Lang } from '../../i18n/texts';
 import { useModal } from '../../contexts/ModalContext';
 import DonateModal from '../DonateModal';
+import { CURRENT_VERSION } from '../../utils/whatsNew';
 import type { UpdateInfo, UpdateProgress } from '../../types/global';
 
 const SettingsAboutTab: React.FC = () => {
-  const { extendedMode, updateSettings, language } = useSettings();
+  const { extendedMode, activeTools, pinnedTools, updateSettings, language } = useSettings();
   const modal = useModal();
   const secretClicks = useRef(0);
   const lastClickTime = useRef(0);
+  const titleFlashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   
-  const [appVersion, setAppVersion] = useState('...');
+  const [appVersion, setAppVersion] = useState(CURRENT_VERSION);
   const [secretModalOpen, setSecretModalOpen] = useState(false);
   const [secretCode, setSecretCode] = useState('');
   
   useEffect(() => {
-    window.electronAPI?.getAppVersion?.().then(v => setAppVersion(v)).catch(() => setAppVersion('1.9.0'));
+    window.electronAPI?.getAppVersion?.().then(v => setAppVersion(v)).catch(() => setAppVersion(CURRENT_VERSION));
+    return () => {
+      if (titleFlashTimerRef.current) clearTimeout(titleFlashTimerRef.current);
+    };
   }, []);
   
   const [showAboutModal, setShowAboutModal] = useState(false);
   const [showDonateModal, setShowDonateModal] = useState(false);
   const [showBugModal, setShowBugModal] = useState(false);
   const [bugDescription, setBugDescription] = useState('');
+  const [isSendingBug, setIsSendingBug] = useState(false);
+
+  useEffect(() => {
+    if (!showAboutModal && !showBugModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (showAboutModal) setShowAboutModal(false);
+        if (showBugModal) setShowBugModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showAboutModal, showBugModal]);
 
   const [updateMsg, setUpdateMsg] = useState('');
   const [updateError, setUpdateError] = useState('');
@@ -63,16 +82,21 @@ const SettingsAboutTab: React.FC = () => {
     if (window.electronAPI) {
       setUpdateError('');
       setUpdateMsg(t(language as Lang, 'checkingUpdates'));
-      const res = await window.electronAPI.checkUpdates();
-      if (res.status === 'dev') {
-        setUpdateMsg(t(language as Lang, 'upToDateApp'));
-      } else if (res.status === 'available') {
-        setUpdateMsg(t(language as Lang, 'updateVersionAvailable').replace('{version}', res.version ?? ''));
-        setUpdateAvailable(true);
-      } else if (res.status === 'latest') {
-        setUpdateMsg(t(language as Lang, 'upToDateApp'));
-      } else {
-        setUpdateError(t(language as Lang, 'updateCheckFailed'));
+      try {
+        const res = await window.electronAPI.checkUpdates();
+        if (res.status === 'dev') {
+          setUpdateMsg(t(language as Lang, 'upToDateApp'));
+        } else if (res.status === 'available') {
+          setUpdateMsg(t(language as Lang, 'updateVersionAvailable').replace('{version}', res.version ?? ''));
+          setUpdateAvailable(true);
+        } else if (res.status === 'latest') {
+          setUpdateMsg(t(language as Lang, 'upToDateApp'));
+        } else {
+          setUpdateError(t(language as Lang, 'updateCheckFailed'));
+          setUpdateMsg('');
+        }
+      } catch (err) {
+        setUpdateError(err instanceof Error ? err.message : t(language as Lang, 'updateCheckFailed'));
         setUpdateMsg('');
       }
     } else {
@@ -86,6 +110,51 @@ const SettingsAboutTab: React.FC = () => {
       delete defaultsWithoutLang.language;
       delete defaultsWithoutLang.superHumanizerLanguage;
       updateSettings(defaultsWithoutLang);
+    }
+  };
+
+  const exitSecretMode = async () => {
+    if (await modal.confirm(t(language as Lang, 'confirmExitSecretMode'))) {
+      try {
+        await window.electronAPI?.clearWallpaper?.();
+        await window.electronAPI?.setWallpaperEnabled?.(false);
+      } catch {
+        /* continue disabling secret mode */
+      }
+      updateSettings({
+        extendedMode: false,
+        wallpaperAutoRestore: false,
+        activeTools: {
+          ...activeTools,
+          numismatics: false,
+          wallpaper: false,
+        },
+        pinnedTools: {
+          ...pinnedTools,
+          numismatics: false,
+        },
+      });
+    }
+  };
+
+  const closeSecretModal = () => {
+    setSecretModalOpen(false);
+    setSecretCode('');
+  };
+
+  const submitSecretCode = () => {
+    if (secretCode.trim() === 'CREATE19') {
+      updateSettings({ extendedMode: true });
+      closeSecretModal();
+
+      modal.confirm({
+        title: t(language as Lang, 'secretModeActivatedTitle'),
+        message: t(language as Lang, 'secretModeActivatedMsg'),
+        hideCancel: true,
+        okText: t(language as Lang, 'timerOk')
+      });
+    } else {
+      closeSecretModal();
     }
   };
 
@@ -112,7 +181,11 @@ const SettingsAboutTab: React.FC = () => {
             // Small visual feedback
             const target = e.currentTarget;
             target.style.color = 'var(--accent)';
-            setTimeout(() => target.style.color = '', 100);
+            if (titleFlashTimerRef.current) clearTimeout(titleFlashTimerRef.current);
+            titleFlashTimerRef.current = setTimeout(() => {
+              titleFlashTimerRef.current = null;
+              target.style.color = '';
+            }, 100);
           }}
         >
           TesseraDesk
@@ -228,52 +301,60 @@ const SettingsAboutTab: React.FC = () => {
         </div>
       </div>
       
-      <div style={{ marginTop: '30px', borderTop: '1px solid var(--glass-border)', paddingTop: '15px' }}>
+      <div style={{ marginTop: '30px', borderTop: '1px solid var(--glass-border)', paddingTop: '15px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
         <button className="action-btn outline-danger" onClick={resetAllSettings}>
           {t(language as Lang, 'resetSettingsBtn')}
         </button>
+        {extendedMode && (
+          <button className="action-btn outline-danger" onClick={() => void exitSecretMode()}>
+            {t(language as Lang, 'exitSecretModeBtn')}
+          </button>
+        )}
       </div>
 
       {secretModalOpen && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(5px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999
-        }}>
-          <div style={{
-            background: 'var(--bg-card)', padding: '20px', borderRadius: '12px', border: '1px solid var(--glass-border)',
-            width: '300px', display: 'flex', flexDirection: 'column', gap: '15px', boxShadow: '0 10px 30px rgba(0,0,0,0.5)'
-          }}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={closeSecretModal}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              closeSecretModal();
+            }
+          }}
+          style={{
+            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+            background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(5px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'var(--bg-card)', padding: '20px', borderRadius: '12px', border: '1px solid var(--glass-border)',
+              width: '300px', display: 'flex', flexDirection: 'column', gap: '15px', boxShadow: '0 10px 30px rgba(0,0,0,0.5)'
+            }}
+          >
             <h3 style={{margin: 0}}>{t(language as Lang, 'secretModeTitle')}</h3>
             <p style={{margin: 0, fontSize: '0.9em', color: 'var(--text-muted)'}}>
               {t(language as Lang, 'secretModePrompt')}
             </p>
             <input 
               type="password" 
+              autoFocus
               placeholder={t(language as Lang, 'secretCodePlaceholder')} 
               value={secretCode}
               onChange={e => setSecretCode(e.target.value.toUpperCase())}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  submitSecretCode();
+                }
+              }}
               style={{ padding: '10px', borderRadius: '8px', border: '1px solid var(--glass-border)', background: 'var(--bg-main)', color: 'var(--text-main)', width: '100%', boxSizing: 'border-box' }}
             />
             <div style={{display: 'flex', gap: '10px', justifyContent: 'flex-end'}}>
-              <button className="action-btn" onClick={() => setSecretModalOpen(false)}>{t(language as Lang, 'cancel')}</button>
-              <button className="action-btn primary" onClick={() => {
-                if (secretCode === 'CREATE19') {
-                  updateSettings({ extendedMode: true });
-                  setSecretModalOpen(false);
-                  setSecretCode('');
-                  
-                  modal.confirm({
-                    title: t(language as Lang, 'secretModeActivatedTitle'),
-                    message: t(language as Lang, 'secretModeActivatedMsg'),
-                    hideCancel: true,
-                    okText: t(language as Lang, 'timerOk')
-                  });
-                } else {
-                  setSecretModalOpen(false);
-                  setSecretCode('');
-                }
-              }}>{t(language as Lang, 'timerOk')}</button>
+              <button className="action-btn" onClick={closeSecretModal}>{t(language as Lang, 'cancel')}</button>
+              <button className="action-btn primary" onClick={submitSecretCode}>{t(language as Lang, 'timerOk')}</button>
             </div>
           </div>
         </div>
@@ -324,22 +405,30 @@ const SettingsAboutTab: React.FC = () => {
               <button className="btn outline" onClick={() => setShowBugModal(false)}>{t(language as Lang, 'cancel')}</button>
               <button 
                 className="btn primary" 
-                disabled={!bugDescription.trim()}
-                onClick={() => {
+                disabled={!bugDescription.trim() || isSendingBug}
+                onClick={async () => {
+                  if (isSendingBug) return;
+                  setIsSendingBug(true);
                   const PROXY_URL = "https://tesseradesk-backend.vercel.app/api/bug-report";
-                  fetch(PROXY_URL, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      content: `**🐛 Bug Report (TesseraDesk)**\n> ${bugDescription}`
-                    })
-                  }).then(() => {
+                  const sanitized = bugDescription.replace(/@(everyone|here)/gi, '@\u200b$1');
+                  try {
+                    const res = await fetch(PROXY_URL, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        content: `**🐛 Bug Report (TesseraDesk)**\n> ${sanitized}`
+                      })
+                    });
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
                     setBugDescription('');
                     setShowBugModal(false);
-                    modal.confirm({ message: t(language as Lang, 'bugReportSuccess'), hideCancel: true });
-                  }).catch(e => {
-                    modal.confirm({ message: t(language as Lang, 'webhookError') + e.message, hideCancel: true });
-                  });
+                    void modal.confirm({ message: t(language as Lang, 'bugReportSuccess'), hideCancel: true });
+                  } catch (e) {
+                    const msg = e instanceof Error ? e.message : String(e);
+                    void modal.confirm({ message: t(language as Lang, 'webhookError') + msg, hideCancel: true });
+                  } finally {
+                    setIsSendingBug(false);
+                  }
                 }}
               >
                 {t(language as Lang, 'sendBtn')}

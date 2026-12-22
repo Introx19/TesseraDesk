@@ -109,7 +109,7 @@ describe('Tasks Component', () => {
     expect(screen.getByText('t_noTasks')).toBeInTheDocument();
   });
 
-  it('discards malformed task shapes in localStorage and renders empty state', () => {
+  it('discards malformed task shapes in localStorage while preserving valid tasks', () => {
     localStorage.setItem(TASKS_KEY, JSON.stringify({ id: 1, text: 'Not an array' }));
     const { unmount } = render(<Tasks />);
     expect(screen.getByText('t_noTasks')).toBeInTheDocument();
@@ -123,7 +123,8 @@ describe('Tasks Component', () => {
       ])
     );
     render(<Tasks />);
-    expect(screen.getByText('t_noTasks')).toBeInTheDocument();
+    expect(screen.getByText('Valid')).toBeInTheDocument();
+    expect(screen.queryByText('t_noTasks')).toBeNull();
   });
 
   it('updates rendered task list on cross-window StorageEvent', () => {

@@ -20,11 +20,16 @@ const CROPPED_DATA_URL = 'data:image/png;base64,croppedResult';
 
 describe('ScreenshotSelect Component', () => {
   let screenshotCallback: ((dataUrl: string) => void) | null = null;
+  let displaysCallback: ((bundle: unknown) => void) | null = null;
   let mockElectronAPI: {
     onScreenshotData: ReturnType<typeof vi.fn>;
+    onScreenshotDisplays: ReturnType<typeof vi.fn>;
     requestScreenshotData: ReturnType<typeof vi.fn>;
     sendCroppedScreenshot: ReturnType<typeof vi.fn>;
     closePreviewWindow: ReturnType<typeof vi.fn>;
+    getDisplays: ReturnType<typeof vi.fn>;
+    captureAllDisplays: ReturnType<typeof vi.fn>;
+    recaptureScreenshotWithDelay: ReturnType<typeof vi.fn>;
   };
   let mockDrawImage: ReturnType<typeof vi.fn>;
   let mockGetContext: ReturnType<typeof vi.fn>;
@@ -37,6 +42,7 @@ describe('ScreenshotSelect Component', () => {
     vi.clearAllMocks();
     localStorage.clear();
     screenshotCallback = null;
+    displaysCallback = null;
     mockImageNaturalWidth = 1000;
     mockImageNaturalHeight = 800;
     mockImageShouldError = false;
@@ -50,9 +56,16 @@ describe('ScreenshotSelect Component', () => {
         screenshotCallback = cb;
         return unsub;
       }),
+      onScreenshotDisplays: vi.fn((cb: (bundle: unknown) => void) => {
+        displaysCallback = cb;
+        return unsub;
+      }),
       requestScreenshotData: vi.fn(),
       sendCroppedScreenshot: vi.fn(),
       closePreviewWindow: vi.fn(),
+      getDisplays: vi.fn().mockResolvedValue([{ id: 1, label: 'Display 1', bounds: { x: 0, y: 0, width: 1000, height: 800 }, isPrimary: true }]),
+      captureAllDisplays: vi.fn(),
+      recaptureScreenshotWithDelay: vi.fn(),
     };
     (window as unknown as { electronAPI: typeof mockElectronAPI }).electronAPI = mockElectronAPI;
 
@@ -96,7 +109,7 @@ describe('ScreenshotSelect Component', () => {
 
   const renderWithScreenshot = (dataUrl = SAMPLE_DATA_URL) => {
     const view = render(<ScreenshotSelect />);
-    expect(mockElectronAPI.requestScreenshotData).toHaveBeenCalledTimes(1);
+    expect(mockElectronAPI.requestScreenshotData).not.toHaveBeenCalled();
     expect(screenshotCallback).not.toBeNull();
     act(() => {
       screenshotCallback!(dataUrl);
@@ -113,8 +126,11 @@ describe('ScreenshotSelect Component', () => {
     // Skip mousemove at the final point; fire mouseup directly on window at new coordinates
     fireEvent.mouseUp(window, { clientX: 350, clientY: 420 });
 
+    // Confirm finalized adjustable selection with Enter
+    fireEvent.keyDown(window, { key: 'Enter' });
+
     await waitFor(() => {
-      expect(mockElectronAPI.sendCroppedScreenshot).toHaveBeenCalledWith(CROPPED_DATA_URL, false);
+      expect(mockElectronAPI.sendCroppedScreenshot).toHaveBeenCalledWith(CROPPED_DATA_URL, false, undefined);
     });
 
     expect(mockDrawImage).toHaveBeenCalledWith(
@@ -167,8 +183,10 @@ describe('ScreenshotSelect Component', () => {
     // Release outside viewport bounds to verify clamping as well
     fireEvent.mouseUp(window, { clientX: 1200, clientY: 550 });
 
+    fireEvent.click(screen.getByLabelText('translated_ssConfirmPreview'));
+
     await waitFor(() => {
-      expect(mockElectronAPI.sendCroppedScreenshot).toHaveBeenCalledWith(CROPPED_DATA_URL, false);
+      expect(mockElectronAPI.sendCroppedScreenshot).toHaveBeenCalledWith(CROPPED_DATA_URL, false, undefined);
     });
 
     // cssX=100 -> 200, cssY=150 -> 300
@@ -195,7 +213,7 @@ describe('ScreenshotSelect Component', () => {
     const overlay = container.firstElementChild as HTMLElement;
     fireEvent.mouseDown(overlay, { clientX: 10, clientY: 10 });
 
-    expect(mockElectronAPI.sendCroppedScreenshot).toHaveBeenCalledWith(SAMPLE_DATA_URL, false);
+    expect(mockElectronAPI.sendCroppedScreenshot).toHaveBeenCalledWith(SAMPLE_DATA_URL, false, undefined);
     expect(mockDrawImage).not.toHaveBeenCalled();
   });
 
@@ -207,10 +225,74 @@ describe('ScreenshotSelect Component', () => {
 
     fireEvent.mouseDown(overlay, { clientX: 50, clientY: 50 });
     fireEvent.mouseUp(window, { clientX: 250, clientY: 250 });
+    fireEvent.keyDown(window, { key: 'Enter' });
 
     await waitFor(() => {
       expect(errorSpy).toHaveBeenCalled();
     });
     expect(mockElectronAPI.sendCroppedScreenshot).not.toHaveBeenCalled();
+  });
+
+  it('supports Escape clearing adjustable selection, quick Copy button, and Instant Copy mode', async () => {
+    const { container } = renderWithScreenshot();
+    const overlay = container.firstElementChild as HTMLElement;
+
+    // Draw selection -> Escape clears selection without closing overlay
+    fireEvent.mouseDown(overlay, { clientX: 40, clientY: 40 });
+    fireEvent.mouseUp(window, { clientX: 240, clientY: 240 });
+    expect(screen.getByLabelText('translated_ssConfirmPreview')).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(mockElectronAPI.closePreviewWindow).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('translated_ssConfirmPreview')).toBeNull();
+
+    // Draw again and use quick Copy button
+    fireEvent.mouseDown(overlay, { clientX: 40, clientY: 40 });
+    fireEvent.mouseUp(window, { clientX: 240, clientY: 240 });
+    fireEvent.click(screen.getByLabelText('translated_copy'));
+
+    await waitFor(() => {
+      expect(mockElectronAPI.sendCroppedScreenshot).toHaveBeenCalledWith(CROPPED_DATA_URL, false, 'copy');
+    });
+
+    // Enable Instant Copy toggle -> release immediately sends 'copy'
+    fireEvent.click(screen.getByLabelText('translated_ssInstantCopy'));
+    fireEvent.mouseDown(overlay, { clientX: 20, clientY: 20 });
+    fireEvent.mouseUp(window, { clientX: 120, clientY: 120 });
+
+    await waitFor(() => {
+      expect(mockElectronAPI.sendCroppedScreenshot).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('stitches multi-monitor display bundles via onScreenshotDisplays', async () => {
+    render(<ScreenshotSelect />);
+    expect(displaysCallback).not.toBeNull();
+
+    act(() => {
+      displaysCallback!({
+        virtualBounds: { x: 0, y: 0, width: 2000, height: 800 },
+        displays: [
+          { id: 1, bounds: { x: 0, y: 0, width: 1000, height: 800 }, scaleFactor: 1, dataUrl: SAMPLE_DATA_URL },
+          { id: 2, bounds: { x: 1000, y: 0, width: 1000, height: 800 }, scaleFactor: 1, dataUrl: SECOND_DATA_URL },
+        ],
+        autoCapture: true,
+      });
+    });
+
+    await waitFor(() => {
+      expect(mockElectronAPI.sendCroppedScreenshot).toHaveBeenCalledWith(CROPPED_DATA_URL, false, undefined);
+    });
+  });
+
+  it('opens delayed recapture menu and triggers recaptureScreenshotWithDelay', () => {
+    renderWithScreenshot();
+
+    const delayToggle = screen.getByLabelText('translated_ssDelayCapture');
+    fireEvent.click(delayToggle);
+    expect(delayToggle).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(screen.getByTestId('delay-sec-5'));
+    expect(mockElectronAPI.recaptureScreenshotWithDelay).toHaveBeenCalledWith(5, false);
   });
 });

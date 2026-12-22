@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Check, Copy, Pipette } from 'lucide-react';
 import { t, type Lang } from '../../../i18n/texts';
 import { hexToHsl, hexToRgb, type WindowWithEyeDropper } from './devtoolsHelpers';
@@ -17,6 +18,33 @@ export default function ColorTab({
   copiedKey,
   onCopy,
 }: ColorTabProps) {
+  const [hexDraft, setHexDraft] = useState(colorInput);
+
+  useEffect(() => {
+    setHexDraft(colorInput);
+  }, [colorInput]);
+
+  const handleHexChange = (raw: string) => {
+    setHexDraft(raw);
+    const trimmed = raw.trim();
+    const match = /^#?([a-f\d]{6})$/i.exec(trimmed);
+    if (match) {
+      setColorInput(`#${match[1].toLowerCase()}`);
+    }
+  };
+
+  const handleHexBlur = () => {
+    const trimmed = hexDraft.trim();
+    const match = /^#?([a-f\d]{6})$/i.exec(trimmed);
+    if (match) {
+      const normalized = `#${match[1].toLowerCase()}`;
+      setColorInput(normalized);
+      setHexDraft(normalized);
+    } else {
+      setHexDraft(colorInput);
+    }
+  };
+
   const pickColor = async () => {
     const EyeDropperCtor = (window as WindowWithEyeDropper).EyeDropper;
     if (!EyeDropperCtor) return;
@@ -103,8 +131,37 @@ export default function ColorTab({
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '15px', minWidth: '250px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div style={{ width: '40px', color: 'var(--text-muted)', fontSize: '0.9em', fontWeight: 'bold' }}>
+              {t(language, 'devTools_colorHex')}
+            </div>
+            <input
+              type="text"
+              className="task-input"
+              aria-label={t(language, 'devTools_colorHex')}
+              value={hexDraft}
+              onChange={(e) => handleHexChange(e.target.value)}
+              onBlur={handleHexBlur}
+              maxLength={7}
+              style={{
+                flex: 1,
+                background: 'var(--bg-card)',
+                padding: '10px',
+                borderRadius: '6px',
+                fontFamily: 'monospace',
+                border: '1px solid var(--glass-border)',
+              }}
+            />
+            <button
+              className="icon-btn"
+              onClick={() => onCopy(colorInput, t(language, 'devTools_colorHex'))}
+              title={t(language, 'copy')}
+              aria-label={t(language, 'copy')}
+            >
+              {copiedKey === t(language, 'devTools_colorHex') ? <Check size={18} color="var(--accent)" /> : <Copy size={18} />}
+            </button>
+          </div>
           {[
-            { label: t(language, 'devTools_colorHex'), val: colorInput },
             { label: t(language, 'devTools_colorRgb'), val: hexToRgb(colorInput) },
             { label: t(language, 'devTools_colorHsl'), val: hexToHsl(colorInput) },
           ].map((c) => (

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getToolConfig } from '../../src/config/toolsRegistry';
 import { getPluginWindowConfig, type PluginWindowConfig } from './pluginManager';
+import { isWallpaperWindow } from './wallpaperManager';
 import { appState } from './state';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -17,21 +18,30 @@ function attachWindowStateListeners(win: BrowserWindow) {
   win.on('unmaximize', sendWindowState);
   win.on('enter-full-screen', sendWindowState);
   win.on('leave-full-screen', sendWindowState);
+  if (typeof win.webContents?.setWindowOpenHandler === 'function') {
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  }
   if (typeof win.webContents?.on === 'function') {
     win.webContents.on('did-finish-load', sendWindowState);
   }
 }
 
 export function createMainWindow() {
+  const workArea = screen.getPrimaryDisplay().workArea;
+  const initWidth = Math.min(480, workArea.width);
+  const initHeight = Math.min(650, workArea.height);
+  const minW = Math.min(320, workArea.width);
+  const minH = Math.min(200, workArea.height);
+
   const mainWindow = new BrowserWindow({
-    width: 480,
-    height: 650,
+    width: initWidth,
+    height: initHeight,
     frame: false,
     transparent: true,
     resizable: true,
     icon: path.join(process.env.VITE_PUBLIC || '', 'icon.png'),
-    minWidth: 320,
-    minHeight: 200,
+    minWidth: minW,
+    minHeight: minH,
     webPreferences: {
       preload: path.join(__dirname, 'preload.mjs'),
       nodeIntegration: false,
@@ -61,17 +71,24 @@ export function createMainWindow() {
 }
 
 export function openToolWin(tool: string) {
-  if (appState.toolWindows[tool] && !appState.toolWindows[tool]?.isDestroyed()) {
+  if (typeof tool !== 'string') return;
+  const config = getToolConfig(tool);
+  const isValidPluginTool = /^plugin-[a-z0-9._%-]+$/i.test(tool);
+  if (!config && !isValidPluginTool) return;
+
+  const existing = Object.prototype.hasOwnProperty.call(appState.toolWindows, tool)
+    ? appState.toolWindows[tool]
+    : undefined;
+  if (existing && !existing.isDestroyed()) {
     if (tool === 'image-editor') {
-      appState.toolWindows[tool]?.show();
-      appState.toolWindows[tool]?.focus();
+      existing.show();
+      existing.focus();
       return;
     }
-    appState.toolWindows[tool]?.close();
+    existing.close();
     return;
   }
-  
-  const config = getToolConfig(tool);
+
   let wWidth = config ? config.defaultSize.width : 380;
   let wHeight = config ? config.defaultSize.height : 450;
   let minW = config ? config.minSize.width : 300;
@@ -79,7 +96,7 @@ export function openToolWin(tool: string) {
   let alwaysOnTop = true;
   let pluginWin: PluginWindowConfig | null = null;
 
-  if (!config && tool.startsWith('plugin-')) {
+  if (!config && isValidPluginTool) {
     const rawId = tool.slice('plugin-'.length);
     let pluginId = rawId;
     try {
@@ -147,8 +164,8 @@ export function initWindowManager() {
 
   ipcMain.on('window-close', (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    if (win && win !== appState.mainWindow && !appState.previewWindows.includes(win)) {
-      win.close(); 
+    if (win && win !== appState.mainWindow) {
+      if (!win.isDestroyed()) win.close();
     } else {
       appState.mainWindow?.hide();
     }
@@ -193,8 +210,10 @@ export function initWindowManager() {
   });
 
   ipcMain.on('ensure-minimum-size', (event, width, height) => {
+    if (!Number.isFinite(width) || !Number.isFinite(height)) return;
     const win = BrowserWindow.fromWebContents(event.sender);
     if (win && !win.isDestroyed()) {
+      if (isWallpaperWindow(win)) return;
       const bounds = win.getBounds();
       const workArea = screen.getDisplayMatching(bounds).workArea;
       const safeMinW = Math.min(Math.max(100, Math.round(width)), workArea.width);
@@ -221,7 +240,9 @@ export function initWindowManager() {
   ipcMain.on('expand-for-picker', (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (win && !win.isDestroyed()) {
-      appState.pickerBounds.set(win, win.getBounds());
+      if (!appState.pickerBounds.has(win)) {
+        appState.pickerBounds.set(win, win.getBounds());
+      }
       const currentDisplay = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
       win.setBounds(currentDisplay.bounds);
     }
@@ -232,12 +253,16 @@ export function initWindowManager() {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (win && !win.isDestroyed()) {
       const oldBounds = appState.pickerBounds.get(win);
-      if (oldBounds) win.setBounds(oldBounds);
+      if (oldBounds) {
+        appState.pickerBounds.delete(win);
+        win.setBounds(oldBounds);
+      }
     }
     event.returnValue = true;
   });
 
   ipcMain.on('resize-window', (event, width, height) => {
+    if (!Number.isFinite(width) || !Number.isFinite(height)) return;
     const win = BrowserWindow.fromWebContents(event.sender);
     if (win && !win.isDestroyed()) {
       const currentSize = win.getSize();
@@ -248,41 +273,48 @@ export function initWindowManager() {
   });
 
   ipcMain.on('set-compact-mode', (_event, isCompact: boolean, height?: number) => {
+    const mw = appState.mainWindow;
+    if (!mw || mw.isDestroyed()) return;
+    const wasCompact = appState.isAppCompact;
     appState.isAppCompact = isCompact;
-    if (appState.mainWindow) {
-      if (isCompact) {
-        appState.savedWindowSize = appState.mainWindow.getSize() as [number, number];
-        const targetHeight = height || 380;
-        appState.compactHeight = targetHeight;
-        appState.mainWindow.setMinimumSize(54, targetHeight);
-        appState.mainWindow.setMaximumSize(120, targetHeight);
-        appState.mainWindow.setSize(54, targetHeight);
-        appState.mainWindow.setAspectRatio(54/targetHeight);
-        appState.mainWindow.setAlwaysOnTop(true, 'screen-saver');
-      } else {
-        appState.mainWindow.setAspectRatio(0);
-        appState.mainWindow.setMaximumSize(9999, 9999);
-        appState.mainWindow.setMinimumSize(320, 300);
-        const [w, h] = appState.savedWindowSize;
-        appState.mainWindow.setSize(Math.max(320, w), Math.max(300, h));
+    if (isCompact) {
+      if (mw.isMaximized()) mw.unmaximize();
+      if (!wasCompact) {
+        appState.savedWindowSize = mw.getSize() as [number, number];
       }
+      const workArea = screen.getDisplayMatching(mw.getBounds()).workArea;
+      const requestedHeight = typeof height === 'number' && Number.isFinite(height) ? height : 380;
+      const targetHeight = Math.min(Math.max(100, requestedHeight), workArea.height);
+      appState.compactHeight = targetHeight;
+      mw.setMinimumSize(54, targetHeight);
+      mw.setMaximumSize(120, targetHeight);
+      mw.setSize(54, targetHeight);
+      mw.setAspectRatio(54 / targetHeight);
+      mw.setAlwaysOnTop(true, 'screen-saver');
+    } else {
+      mw.setAspectRatio(0);
+      mw.setMaximumSize(9999, 9999);
+      mw.setMinimumSize(320, 300);
+      const [w, h] = appState.savedWindowSize;
+      mw.setSize(Math.max(320, w), Math.max(300, h));
     }
   });
 
   ipcMain.on('set-mini-mode', (_event, isMini: boolean) => {
-    if (appState.mainWindow) {
-      if (isMini) {
-        appState.mainWindow.setMinimumSize(54, 54);
-        appState.mainWindow.setMaximumSize(54, 54);
-        appState.mainWindow.setSize(54, 54);
-        appState.mainWindow.setAspectRatio(1);
-      } else {
-        appState.mainWindow.setAspectRatio(0);
-        appState.mainWindow.setMinimumSize(54, appState.compactHeight);
-        appState.mainWindow.setMaximumSize(120, appState.compactHeight);
-        appState.mainWindow.setSize(54, appState.compactHeight);
-        appState.mainWindow.setAspectRatio(54 / appState.compactHeight);
-      }
+    const mw = appState.mainWindow;
+    if (!mw || mw.isDestroyed()) return;
+    if (!isMini && !appState.isAppCompact) return;
+    if (isMini) {
+      mw.setMinimumSize(54, 54);
+      mw.setMaximumSize(54, 54);
+      mw.setSize(54, 54);
+      mw.setAspectRatio(1);
+    } else {
+      mw.setAspectRatio(0);
+      mw.setMinimumSize(54, appState.compactHeight);
+      mw.setMaximumSize(120, appState.compactHeight);
+      mw.setSize(54, appState.compactHeight);
+      mw.setAspectRatio(54 / appState.compactHeight);
     }
   });
 
@@ -295,13 +327,16 @@ export function initWindowManager() {
   });
 
   ipcMain.on('open-paint-with-image', (_event, dataUrl: string) => {
-    appState.pendingEditorImage = dataUrl;
-    const existingWin = appState.toolWindows['image-editor'];
+    const existingWin = Object.prototype.hasOwnProperty.call(appState.toolWindows, 'image-editor')
+      ? appState.toolWindows['image-editor']
+      : undefined;
     if (existingWin && !existingWin.isDestroyed()) {
+      appState.pendingEditorImage = null;
       existingWin.show();
       existingWin.focus();
       existingWin.webContents.send('load-screenshot-data', dataUrl);
     } else {
+      appState.pendingEditorImage = dataUrl;
       openToolWin('image-editor');
     }
   });

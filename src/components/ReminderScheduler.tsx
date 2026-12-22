@@ -37,16 +37,18 @@ export default function ReminderScheduler() {
       // даже если дальше что-то упадёт, напоминание не будет повторяться каждые 5 секунд.
       const dueIds = new Set(due.map((r) => r.id));
       updateReminders((cur) =>
-        cur.map((r) => {
-          if (!dueIds.has(r.id)) return r;
-          if (r.repeat && r.repeat !== 'none') {
-            const nextTime = computeNextOccurrence(r.time, r.repeat, now);
-            if (nextTime) {
-              return { ...r, time: nextTime, notified: false };
+        cur
+          .map((r) => {
+            if (!dueIds.has(r.id)) return r;
+            if (r.repeat && r.repeat !== 'none') {
+              const nextTime = computeNextOccurrence(r.time, r.repeat, now);
+              if (nextTime) {
+                return { ...r, time: nextTime, notified: false };
+              }
             }
-          }
-          return { ...r, notified: true };
-        })
+            return { ...r, notified: true };
+          })
+          .sort((a, b) => a.time.localeCompare(b.time))
       );
 
       const { language, timerSound, volume, dndMode } = settingsRef.current;

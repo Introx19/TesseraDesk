@@ -9,7 +9,7 @@ const SettingsSoundTab: React.FC = () => {
 
   const handleSelectSound = async () => {
     if (window.electronAPI) {
-      const filePath = await window.electronAPI.selectFile([{ name: t(language as Lang, 'audioFileFilter'), extensions: ['mp3', 'wav', 'ogg'] }]);
+      const filePath = await window.electronAPI.selectFile([{ name: t(language as Lang, 'audioFileFilter'), extensions: ['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac'] }]);
       if (filePath) updateSettings({ timerSound: filePath });
     }
   };
@@ -27,6 +27,7 @@ const SettingsSoundTab: React.FC = () => {
           min="0" 
           max="100" 
           value={volume} 
+          aria-label={t(language as Lang, 'notificationVolume')}
           onChange={(e) => updateSettings({ volume: parseInt(e.target.value) })}
           onMouseUp={playTestSound}
           onTouchEnd={playTestSound}
@@ -45,6 +46,7 @@ const SettingsSoundTab: React.FC = () => {
           onChange={(v) => {
             if (v !== 'custom') {
               updateSettings({ timerSound: v });
+              playSoundEffect(v, volume, false);
             } else {
               handleSelectSound();
             }
@@ -59,7 +61,7 @@ const SettingsSoundTab: React.FC = () => {
         {timerSound !== 'bell' && timerSound !== 'digital' && (
           <div style={{ fontSize: '0.8em', color: 'var(--text-secondary)', wordBreak: 'break-all', marginTop: '5px' }}>
             {t(language as Lang, 'file')} {timerSound} 
-            <button className="win-btn" style={{marginLeft: '10px'}} onClick={() => updateSettings({ timerSound: 'bell' })}>{t(language as Lang, 'reset')}</button>
+            <button className="action-btn" style={{ marginLeft: '10px', padding: '2px 8px', fontSize: '0.9em' }} onClick={() => updateSettings({ timerSound: 'bell' })}>{t(language as Lang, 'reset')}</button>
           </div>
         )}
       </div>

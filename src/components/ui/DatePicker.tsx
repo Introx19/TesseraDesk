@@ -93,6 +93,8 @@ export default function DatePicker({
 
   const [hour, setHour] = useState(() => parsed?.hour ?? '12');
   const [minute, setMinute] = useState(() => parsed?.minute ?? '00');
+  const [hourDraft, setHourDraft] = useState<string | null>(null);
+  const [minuteDraft, setMinuteDraft] = useState<string | null>(null);
 
   // Sync internal hour & minute when value changes
   useEffect(() => {
@@ -210,22 +212,27 @@ export default function DatePicker({
     setIsOpen(false);
   };
 
+  const getDefaultDatePart = () => {
+    const now = new Date(Date.now());
+    const maxDay = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const clampedDay = Math.min(now.getDate(), maxDay);
+    return formatDateString(viewYear, viewMonth, clampedDay);
+  };
+
   const handleHourChange = (newHour: string) => {
     setHour(newHour);
-    const now = new Date(Date.now());
     const datePart = value.includes('T')
       ? value.split('T')[0]
-      : value || formatDateString(viewYear, viewMonth, now.getDate());
+      : value || getDefaultDatePart();
     const nextVal = `${datePart}T${newHour.padStart(2, '0')}:${minute.padStart(2, '0')}`;
     onChange(nextVal);
   };
 
   const handleMinuteChange = (newMinute: string) => {
     setMinute(newMinute);
-    const now = new Date(Date.now());
     const datePart = value.includes('T')
       ? value.split('T')[0]
-      : value || formatDateString(viewYear, viewMonth, now.getDate());
+      : value || getDefaultDatePart();
     const nextVal = `${datePart}T${hour.padStart(2, '0')}:${newMinute.padStart(2, '0')}`;
     onChange(nextVal);
   };
@@ -562,18 +569,30 @@ export default function DatePicker({
                   <input
                     type="text"
                     aria-label="Hour"
-                    value={hour}
+                    value={hourDraft ?? hour}
+                    onFocus={() => setHourDraft(hour)}
                     onChange={(e) => {
-                      const digits = e.target.value.replace(/\D/g, '').slice(-2);
-                      const num = Math.min(23, parseInt(digits || '0', 10));
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
+                      setHourDraft(digits);
+                      if (digits !== '') {
+                        const num = Math.min(23, parseInt(digits, 10));
+                        handleHourChange(String(num).padStart(2, '0'));
+                      }
+                    }}
+                    onBlur={() => {
+                      const raw = hourDraft ?? hour;
+                      const num = Math.min(23, Math.max(0, parseInt(raw || '0', 10) || 0));
                       handleHourChange(String(num).padStart(2, '0'));
+                      setHourDraft(null);
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'ArrowUp') {
                         e.preventDefault();
+                        setHourDraft(null);
                         stepHour(1);
                       } else if (e.key === 'ArrowDown') {
                         e.preventDefault();
+                        setHourDraft(null);
                         stepHour(-1);
                       }
                     }}
@@ -643,18 +662,30 @@ export default function DatePicker({
                   <input
                     type="text"
                     aria-label="Minute"
-                    value={minute}
+                    value={minuteDraft ?? minute}
+                    onFocus={() => setMinuteDraft(minute)}
                     onChange={(e) => {
-                      const digits = e.target.value.replace(/\D/g, '').slice(-2);
-                      const num = Math.min(59, parseInt(digits || '0', 10));
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
+                      setMinuteDraft(digits);
+                      if (digits !== '') {
+                        const num = Math.min(59, parseInt(digits, 10));
+                        handleMinuteChange(String(num).padStart(2, '0'));
+                      }
+                    }}
+                    onBlur={() => {
+                      const raw = minuteDraft ?? minute;
+                      const num = Math.min(59, Math.max(0, parseInt(raw || '0', 10) || 0));
                       handleMinuteChange(String(num).padStart(2, '0'));
+                      setMinuteDraft(null);
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'ArrowUp') {
                         e.preventDefault();
+                        setMinuteDraft(null);
                         stepMinute(1);
                       } else if (e.key === 'ArrowDown') {
                         e.preventDefault();
+                        setMinuteDraft(null);
                         stepMinute(-1);
                       }
                     }}

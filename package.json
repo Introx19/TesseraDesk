@@ -2,7 +2,7 @@
   "name": "tesseradesk",
   "private": true,
   "main": "dist-electron/main.js",
-  "version": "1.9.1",
+  "version": "1.9.3",
   "description": "Professional desktop utility suite with productivity tools, scientific modules, and smart screen capture.",
   "type": "module",
   "scripts": {
@@ -20,6 +20,7 @@
     "electron-updater": "^6.8.3",
     "fabric": "^7.4.0",
     "katex": "^0.18.7",
+    "koffi": "^3.5.0",
     "lucide-react": "^1.7.0",
     "mathjs": "^15.1.1",
     "nerdamer": "^1.1.13",

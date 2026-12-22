@@ -4,26 +4,11 @@ import { useSettings } from '../../contexts/SettingsContext';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { Keyboard, Type, Settings, Play, Square, AlertCircle, Pause, ClipboardPaste, X, ArrowLeft, Sliders, CornerDownLeft } from 'lucide-react';
 import { t, type Lang } from '../../i18n/texts';
+import { keyEventToAccelerator } from '../../utils/hotkeys';
 
 function clampInt(val: number, min: number, max: number, fallback: number): number {
   if (!Number.isFinite(val)) return fallback;
   return Math.max(min, Math.min(max, Math.round(val)));
-}
-
-function buildHotkeyString(e: React.KeyboardEvent): string | null | undefined {
-  e.preventDefault();
-  const keys: string[] = [];
-  if (e.ctrlKey) keys.push('CommandOrControl');
-  if (e.altKey) keys.push('Alt');
-  if (e.shiftKey) keys.push('Shift');
-  if (e.metaKey && !e.ctrlKey) keys.push('CommandOrControl');
-  if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return undefined;
-  if ((e.key === 'Backspace' || e.key === 'Delete') && keys.length === 0) {
-    return '';
-  }
-  const pressedKey = e.key.length === 1 ? e.key.toUpperCase() : e.key;
-  keys.push(pressedKey);
-  return keys.join('+');
 }
 
 const TYPING_PRESETS: ReadonlyArray<{
@@ -55,18 +40,36 @@ const HumanTyper: React.FC = () => {
   const { isSm } = useWindowSize();
   const [isActive, setIsActive] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
+  const [runtimeError, setRuntimeError] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [localText, setLocalText] = useState('');
   const [editingField, setEditingField] = useState<{ name: string; raw: string } | null>(null);
 
   useEffect(() => {
+    let mounted = true;
     let cleanupState: (() => void) | undefined;
     let cleanupPaused: (() => void) | undefined;
+    let cleanupError: (() => void) | undefined;
     if (window.electronAPI) {
+      if (window.electronAPI.getHumanTyperState) {
+        window.electronAPI.getHumanTyperState()
+          .then((state) => {
+            if (!mounted || !state) return;
+            setIsActive(Boolean(state.running));
+            setIsPaused(Boolean(state.paused));
+            if (typeof state.text === 'string' && state.text.length > 0) {
+              setLocalText(state.text);
+            }
+          })
+          .catch(() => {
+            // Ignore initial state fetch errors in non-electron test environments
+          });
+      }
       if (window.electronAPI.onHumanTyperState) {
         cleanupState = window.electronAPI.onHumanTyperState((state: boolean) => {
           setIsActive(state);
           if (!state) setIsPaused(false);
+          if (state) setRuntimeError('');
         });
       }
       if (window.electronAPI.onHumanTyperPaused) {
@@ -74,18 +77,19 @@ const HumanTyper: React.FC = () => {
           setIsPaused(pausedState);
         });
       }
+      if (window.electronAPI.onHumanTyperError) {
+        cleanupError = window.electronAPI.onHumanTyperError((err: string) => {
+          setRuntimeError(err || '');
+        });
+      }
     }
     return () => {
+      mounted = false;
       if (cleanupState) cleanupState();
       if (cleanupPaused) cleanupPaused();
+      if (cleanupError) cleanupError();
     };
   }, []);
-
-  useEffect(() => {
-    if (window.electronAPI && window.electronAPI.updateHumanTyperText) {
-      window.electronAPI.updateHumanTyperText(localText);
-    }
-  }, [localText]);
 
   const handleStart = () => {
     if (window.electronAPI?.startHumanTyping) {
@@ -117,6 +121,7 @@ const HumanTyper: React.FC = () => {
       const clipText = await navigator.clipboard.readText();
       if (clipText) {
         setLocalText(clipText);
+        window.electronAPI?.updateHumanTyperText?.(clipText);
       }
     } catch {
       // Clipboard read may be unavailable in restricted contexts
@@ -164,6 +169,35 @@ const HumanTyper: React.FC = () => {
       unit: '%',
       fallback: 0,
       apply: (v: number) => updateSettings({ humanTyperThinkPct: v }),
+    },
+    {
+      key: 'thinkMin',
+      label: t(lang, 'htThinkMin'),
+      desc: '',
+      value: humanTyperThinkMin ?? 350,
+      min: 0,
+      max: 10000,
+      step: 50,
+      unit: t(lang, 'unitMs'),
+      fallback: 350,
+      apply: (v: number) => updateSettings({
+        humanTyperThinkMin: v,
+        ...(v > (humanTyperThinkMax ?? 1400) ? { humanTyperThinkMax: v } : {}),
+      }),
+    },
+    {
+      key: 'thinkMax',
+      label: t(lang, 'htThinkMax'),
+      desc: '',
+      value: humanTyperThinkMax ?? 1400,
+      min: 0,
+      max: 10000,
+      step: 50,
+      unit: t(lang, 'unitMs'),
+      fallback: 1400,
+      apply: (v: number) => updateSettings({
+        humanTyperThinkMax: Math.max(v, humanTyperThinkMin ?? 350),
+      }),
     },
   ];
 
@@ -221,6 +255,24 @@ const HumanTyper: React.FC = () => {
       </div>
 
       <div className="tool-content" style={{ display: 'flex', flexDirection: 'column', gap: '14px', overflowY: 'auto', flex: 1 }}>
+
+        {runtimeError && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            background: 'rgba(239, 68, 68, 0.14)',
+            border: '1px solid rgba(239, 68, 68, 0.4)',
+            color: '#ef4444',
+            fontSize: '0.85em',
+            fontWeight: 600
+          }}>
+            <AlertCircle size={16} style={{ flexShrink: 0 }} />
+            <span style={{ flex: 1 }}>{t(lang, 'htRuntimeError')}: {runtimeError}</span>
+          </div>
+        )}
 
         {showSettings ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingBottom: '8px' }}>
@@ -319,7 +371,7 @@ const HumanTyper: React.FC = () => {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                         <span style={{ fontWeight: 600, fontSize: '0.94em', color: 'var(--text-main)' }}>{field.label}</span>
-                        <span style={{ fontSize: '0.78em', color: 'var(--text-muted)' }}>{field.desc}</span>
+                        {field.desc && <span style={{ fontSize: '0.78em', color: 'var(--text-muted)' }}>{field.desc}</span>}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
                         <input
@@ -450,8 +502,8 @@ const HumanTyper: React.FC = () => {
                       value={hf.value}
                       readOnly
                       onKeyDown={(e) => {
-                        const next = buildHotkeyString(e);
-                        if (next !== undefined && next !== null) {
+                        const next = keyEventToAccelerator(e);
+                        if (next !== null) {
                           hf.apply(next);
                         }
                       }}
@@ -504,7 +556,10 @@ const HumanTyper: React.FC = () => {
                     <button
                       type="button"
                       className="action-btn outline"
-                      onClick={() => setLocalText('')}
+                      onClick={() => {
+                        setLocalText('');
+                        window.electronAPI?.updateHumanTyperText?.('');
+                      }}
                       style={{ padding: '4px 10px', fontSize: '0.78em', display: 'flex', alignItems: 'center', gap: '4px' }}
                     >
                       <X size={13} /> {t(lang, 'htClear')}
@@ -517,7 +572,11 @@ const HumanTyper: React.FC = () => {
                 style={{ minHeight: '140px', resize: 'vertical', width: '100%', background: 'var(--bg-main)', border: '1px solid var(--glass-border)', borderRadius: '8px', padding: '10px', color: 'var(--text-main)', outline: 'none' }}
                 placeholder={t(lang, 'htTextPlaceholder')}
                 value={localText}
-                onChange={e => setLocalText(e.target.value)}
+                onChange={e => {
+                  const next = e.target.value;
+                  setLocalText(next);
+                  window.electronAPI?.updateHumanTyperText?.(next);
+                }}
               />
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78em', color: 'var(--text-muted)' }}>
                 <span>{localText.length} {t(lang, 'shChars')}</span>

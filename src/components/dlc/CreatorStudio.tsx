@@ -103,8 +103,14 @@ export default function CreatorStudio({ onPluginsChange }: CreatorStudioProps = 
       .catch((err) => {
         console.error(err);
       });
+    const unsub = window.electronAPI?.onPluginsChanged?.(() => {
+      if (!cancelled) {
+        void loadPlugins();
+      }
+    });
     return () => {
       cancelled = true;
+      unsub?.();
     };
   }, []);
 
@@ -195,13 +201,15 @@ function MyWidget({ context }) {
 export function mount(container, context) {
   const root = createRoot(container);
   root.render(<MyWidget context={context} />);
-  window.onContextUpdate = (newContext) => root.render(<MyWidget context={newContext} />);
   return () => root.unmount();
 }
 
+export function onContextUpdate(newContext) {
+  // Called when theme, language, or fullscreen changes in TesseraDesk
+}
+
 4. STYLING (style.css & Tailwind)
-- Tailwind CSS is pre-installed in TesseraDesk. You can use standard Tailwind classes (like 'p-4', 'bg-blue-500', 'rounded-lg') directly.
-- If you need custom CSS, create a 'style.css' file in the archive root. It will be automatically injected.
+- Tailwind CSS is NOT pre-injected into the plugin sandbox iframe. Bundle your own CSS (e.g. via Vite) or put custom styles in 'style.css' at the archive root, which is automatically injected.
 
 5. VERIFICATION & CERTIFICATION
 By default, plugins are considered "Unverified". To remove the warning screen:
@@ -246,7 +254,6 @@ By default, plugins are considered "Unverified". To remove the warning screen:
 
     setIsSending(true);
     try {
-      setShowContactInput(false);
       // PROXY URL: Замените 'tesseradesk-backend' на название вашего проекта в Vercel, если оно будет другим
       const PROXY_URL = 'https://tesseradesk-backend.vercel.app/api/plugin-submit';
       setWebhookStatus({ type: 'success', msg: tr('webhookSending') });
@@ -255,6 +262,7 @@ By default, plugins are considered "Unverified". To remove the warning screen:
 
       if (res.success) {
         setWebhookStatus({ type: 'success', msg: tr('webhookSuccess') });
+        setShowContactInput(false);
         setContactText('');
         setSelectedFile(null);
       } else {

@@ -125,7 +125,7 @@ function TimeInput({
         style={{ width: '38px', textAlign: 'center', fontSize: '1.5em', padding: '2px', background: 'transparent', border: 'none', color: 'var(--text-main)', outline: 'none', fontWeight: 600, fontFamily: 'monospace' }}
         value={value}
         onChange={(e) => { let v = e.target.value.replace(/\D/g, ''); if (v.length > 2) v = v.substring(v.length - 2); setter(v); }}
-        onBlur={() => setter((parseInt(value) || 0).toString().padStart(2, '0'))}
+        onBlur={() => setter(Math.min(max, Math.max(0, parseInt(value) || 0)).toString().padStart(2, '0'))}
       />
       <button className="win-btn" style={{ height: '22px', minWidth: 0, padding: 0 }} onClick={() => adjustValue(setter, value, max, -1)} aria-label={decLabel} title={decLabel}><ChevronDown size={14} /></button>
     </div>
@@ -253,9 +253,7 @@ export default function MiniTimer() {
 
   const startPreset = (preset: TimerPreset) => {
     if (preset.seconds <= 0) return;
-    if (preset.label) {
-      setTimerLabel(preset.label);
-    }
+    setTimerLabel(preset.label ?? '');
     setTotalDuration(preset.seconds);
     setTimerType('custom');
     timerTypeRef.current = 'custom';
@@ -356,10 +354,14 @@ export default function MiniTimer() {
     const entered = (parseInt(inputHours) || 0) * 3600 + (parseInt(inputMinutes) || 0) * 60 + (parseInt(inputSeconds) || 0);
     const secsToSave = entered > 0 ? entered : timeLeft;
     if (secsToSave <= 0 || presets.length >= 4) return;
+    const trimmedLabel = timerLabel.trim() || undefined;
+    if (presets.some((p) => p.seconds === secsToSave && (p.label || undefined) === trimmedLabel)) {
+      return;
+    }
     const newPreset: TimerPreset = {
       id: `${Date.now()}-${secsToSave}`,
       seconds: secsToSave,
-      label: timerLabel.trim() || undefined,
+      label: trimmedLabel,
     };
     const next = [...presets, newPreset].slice(0, 4);
     setPresets(next);

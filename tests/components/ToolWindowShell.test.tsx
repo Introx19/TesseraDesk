@@ -3,17 +3,6 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import ToolWindowShell from '../../src/components/ToolWindowShell';
 
-vi.mock('../../src/hooks/useWindowSize', () => ({
-  useWindowSize: () => ({
-    width: 1024,
-    height: 768,
-    isXs: false,
-    isSm: false,
-    isMd: false,
-    isFull: true,
-  }),
-}));
-
 describe('ToolWindowShell', () => {
   let maxCallback: ((isMaximized: boolean) => void) | null = null;
   let fullCallback: ((isFullscreen: boolean) => void) | null = null;
@@ -52,12 +41,14 @@ describe('ToolWindowShell', () => {
     (window as unknown as { electronAPI: typeof mockAPI }).electronAPI = mockAPI;
   });
 
-  it('renders Minimize, Maximize, Fullscreen, and Close buttons and calls electronAPI', () => {
+  it('renders only Minimize, Maximize, Fullscreen, and Close buttons and calls electronAPI', () => {
     const { unmount } = render(
       <ToolWindowShell>
         <div>Tool Content</div>
       </ToolWindowShell>
     );
+
+    expect(screen.getAllByRole('button')).toHaveLength(4);
 
     fireEvent.click(screen.getByRole('button', { name: 'Minimize' }));
     expect(mockAPI.windowMinimize).toHaveBeenCalledTimes(1);

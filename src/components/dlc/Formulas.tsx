@@ -13,6 +13,7 @@ export interface FormulaItem {
   id?: string;
   name: string;
   formula: string;
+  latex?: string;
   description: string;
 }
 
@@ -28,7 +29,7 @@ const SUP_MAP: Record<string, string> = {
   '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4',
   '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9',
   '⁺': '+', '⁻': '-', 'ᵐ': 'm', 'ⁿ': 'n', 'ᵃ': 'a',
-  'ᵇ': 'b', 'ᵗ': 't', 'ˣ': 'x', 'ʸ': 'y',
+  'ᵇ': 'b', 'ᵗ': 't', 'ˣ': 'x', 'ʸ': 'y', 'ᵏ': 'k',
 };
 
 const SUB_MAP: Record<string, string> = {
@@ -36,7 +37,7 @@ const SUB_MAP: Record<string, string> = {
   '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9',
   'ₙ': 'n', 'ₐ': 'a', 'ₖ': 'k', 'ₚ': 'p', 'ᵢ': 'i',
   'ⱼ': 'j', 'ᵣ': 'r', 'ₛ': 's', 'ₜ': 't', 'ᵤ': 'u',
-  'ᵥ': 'v', 'ₓ': 'x',
+  'ᵥ': 'v', 'ₓ': 'x', 'ₘ': 'm',
 };
 
 function replaceSqrt(str: string): string {
@@ -85,13 +86,13 @@ export function formulaToLatex(formula: string): string {
   res = res.replace(/%/g, '\\%');
 
   // Unicode superscripts
-  res = res.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ᵐⁿᵃᵇᵗˣʸ]+/g, (m) => {
+  res = res.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ᵐⁿᵃᵇᵗˣʸᵏ]+/g, (m) => {
     const chars = Array.from(m).map(c => SUP_MAP[c] || c).join('');
     return `^{${chars}}`;
   });
 
   // Unicode subscripts
-  res = res.replace(/[₀₁₂₃₄₅₆₇₈₉ₙₐₖₚᵢⱼᵣₛₜᵤᵥₓ]+/g, (m) => {
+  res = res.replace(/[₀₁₂₃₄₅₆₇₈₉ₙₐₖₚᵢⱼᵣₛₜᵤᵥₓₘ]+/g, (m) => {
     const chars = Array.from(m).map(c => SUB_MAP[c] || c).join('');
     return `_{${chars}}`;
   });
@@ -117,7 +118,19 @@ export function formulaToLatex(formula: string): string {
            .replace(/φ|ϕ/g, '\\phi ')
            .replace(/ψ/g, '\\psi ')
            .replace(/Ω/g, '\\Omega ')
-           .replace(/±/g, '\\pm ');
+           .replace(/±/g, '\\pm ')
+           .replace(/∓/g, '\\mp ')
+           .replace(/∫/g, '\\int ')
+           .replace(/∞/g, '\\infty ')
+           .replace(/≠/g, '\\neq ')
+           .replace(/≈/g, '\\approx ')
+           .replace(/≤/g, '\\le ')
+           .replace(/≥/g, '\\ge ')
+           .replace(/→/g, '\\to ')
+           .replace(/×/g, '\\times ')
+           .replace(/∑/g, '\\sum ')
+           .replace(/−/g, '-')
+           .replace(/ħ/g, '\\hbar ');
 
   // Greek word names if written in text (pi, alpha, etc.)
   res = res.replace(/(?<!\\)\b(alpha|beta|gamma|delta|Delta|theta|omega|pi|lambda|sigma|mu|rho|phi|psi|nu|eta|epsilon)\b/g, (m) => `\\${m} `);
@@ -134,7 +147,7 @@ export function formulaToLatex(formula: string): string {
   res = res.replace(/_([a-zA-Z0-9]+)/g, (_, a: string) => `_{${a}}`);
 
   // Fractions: safe simple fractions
-  res = res.replace(/(?<![\\a-zA-Z0-9])([a-zA-Z0-9]*\([^()]+\)|[a-zA-Z0-9_^{}]+)\s*\/\s*([a-zA-Z0-9]*\([^()]+\)|[a-zA-Z0-9_^{}]+)(?![a-zA-Z0-9])/g, (_, a: string, b: string) => {
+  res = res.replace(/(?<![\\a-zA-Z0-9])([a-zA-Z0-9]*\([^()]+\)!?|\\[a-zA-Z]+|[a-zA-Z0-9_^{}!]+)\s*\/\s*([a-zA-Z0-9]*\([^()]+\)!?|\\[a-zA-Z]+|[a-zA-Z0-9_^{}!]+)(?![a-zA-Z0-9])/g, (_, a: string, b: string) => {
     let num = a;
     let den = b;
     if (num.startsWith('(') && num.endsWith(')')) num = num.slice(1, -1);
@@ -159,7 +172,14 @@ function escapeHtml(str: string): string {
     .replace(/'/g, '&#39;');
 }
 
-export function renderFormulaHtml(formula: string): string {
+export function renderFormulaHtml(formula: string, explicitLatex?: string): string {
+  if (explicitLatex && typeof explicitLatex === 'string' && explicitLatex.trim()) {
+    try {
+      return katex.renderToString(explicitLatex.trim(), { throwOnError: false, displayMode: false });
+    } catch {
+      // Fallback to automatic conversion below
+    }
+  }
   if (!formula || typeof formula !== 'string') return '';
   const latex = formulaToLatex(formula);
   try {
@@ -314,6 +334,18 @@ export default function Formulas() {
     return dataByLang[language] ?? dataByLang.ru ?? [];
   }, [language]);
 
+  const effectiveCategory = useMemo(() => {
+    if (
+      selectedCategory === 'all' ||
+      selectedCategory === 'favorites' ||
+      selectedCategory === 'custom' ||
+      langData.some(c => c.category === selectedCategory)
+    ) {
+      return selectedCategory;
+    }
+    return 'all';
+  }, [selectedCategory, langData]);
+
   const chips = useMemo(() => {
     const list: Array<{ id: string; label: string; count?: number }> = [
       { id: 'all', label: t(language as Lang, 'formulasAllCategories') },
@@ -339,7 +371,7 @@ export default function Formulas() {
 
     const categories: FormulaCategory[] = [];
 
-    if (selectedCategory === 'all') {
+    if (effectiveCategory === 'all') {
       if (customFormulas.length > 0) {
         categories.push({
           category: t(language as Lang, 'formulasCustomCategory'),
@@ -352,7 +384,7 @@ export default function Formulas() {
           items: sortWithFavs(cat.items),
         });
       });
-    } else if (selectedCategory === 'favorites') {
+    } else if (effectiveCategory === 'favorites') {
       const allItems = [
         ...customFormulas,
         ...langData.flatMap(c => c.items),
@@ -364,7 +396,7 @@ export default function Formulas() {
           items: favItems,
         });
       }
-    } else if (selectedCategory === 'custom') {
+    } else if (effectiveCategory === 'custom') {
       if (customFormulas.length > 0) {
         categories.push({
           category: t(language as Lang, 'formulasCustomCategory'),
@@ -372,7 +404,7 @@ export default function Formulas() {
         });
       }
     } else {
-      const found = langData.find(cat => cat.category === selectedCategory);
+      const found = langData.find(cat => cat.category === effectiveCategory);
       if (found) {
         categories.push({
           category: found.category,
@@ -396,7 +428,7 @@ export default function Formulas() {
         ),
       }))
       .filter(cat => cat.items.length > 0);
-  }, [selectedCategory, customFormulas, langData, favorites, search, language]);
+  }, [effectiveCategory, customFormulas, langData, favorites, search, language]);
 
   const copyToClipboard = (text: string, id: string) => {
     void navigator.clipboard?.writeText(text)?.catch((err) => {
@@ -522,7 +554,7 @@ export default function Formulas() {
               borderRadius: '6px',
               overflowX: 'auto',
             }}>
-              <div style={{ fontSize: '0.7em', color: 'var(--text-muted)', marginBottom: '4px' }}>Preview:</div>
+              <div style={{ fontSize: '0.7em', color: 'var(--text-muted)', marginBottom: '4px' }}>{t(language as Lang, 'formulasPreview')}</div>
               <div
                 className="selectable"
                 dangerouslySetInnerHTML={{ __html: renderFormulaHtml(customExpr) }}
@@ -628,7 +660,7 @@ export default function Formulas() {
 
           <div ref={categoryMenuRef} style={{ position: 'relative', flexShrink: 0 }}>
             {(() => {
-              const activeChip = chips.find(c => c.id === selectedCategory) || chips[0];
+              const activeChip = chips.find(c => c.id === effectiveCategory) || chips[0];
               return (
                 <>
                   <button
@@ -645,13 +677,13 @@ export default function Formulas() {
                       gap: '6px',
                       fontSize: '0.85em',
                       borderRadius: 'var(--radius-md)',
-                      background: showCategories || selectedCategory !== 'all' ? 'var(--accent)' : 'var(--bg-card)',
-                      color: showCategories || selectedCategory !== 'all' ? 'var(--on-accent)' : 'var(--text-main)',
-                      border: `1px solid ${showCategories || selectedCategory !== 'all' ? 'var(--accent)' : 'var(--glass-border)'}`,
+                      background: showCategories || effectiveCategory !== 'all' ? 'var(--accent)' : 'var(--bg-card)',
+                      color: showCategories || effectiveCategory !== 'all' ? 'var(--on-accent)' : 'var(--text-main)',
+                      border: `1px solid ${showCategories || effectiveCategory !== 'all' ? 'var(--accent)' : 'var(--glass-border)'}`,
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    {selectedCategory === 'favorites' && (
+                    {effectiveCategory === 'favorites' && (
                       <Star size={13} fill="currentColor" />
                     )}
                     <span>{activeChip?.label}</span>
@@ -659,7 +691,7 @@ export default function Formulas() {
                       <span style={{
                         fontSize: '0.85em',
                         opacity: 0.85,
-                        background: showCategories || selectedCategory !== 'all' ? 'rgba(0,0,0,0.18)' : 'var(--hover-bg)',
+                        background: showCategories || effectiveCategory !== 'all' ? 'rgba(0,0,0,0.18)' : 'var(--hover-bg)',
                         padding: '1px 6px',
                         borderRadius: '10px',
                       }}>
@@ -678,12 +710,15 @@ export default function Formulas() {
                   {showCategories && (
                     <div
                       data-testid="category-drawer-panel"
+                      className="custom-scrollbar"
                       style={{
                         position: 'absolute',
                         top: 'calc(100% + 6px)',
                         right: 0,
                         zIndex: 120,
-                        width: 'min(420px, 85vw)',
+                        width: 'min(440px, 85vw)',
+                        maxHeight: '60vh',
+                        overflowY: 'auto',
                         background: 'var(--bg-main)',
                         border: '1px solid var(--glass-border)',
                         borderRadius: 'var(--radius-lg)',
@@ -697,7 +732,7 @@ export default function Formulas() {
                       }}
                     >
                       {chips.map(chip => {
-                        const isSelected = selectedCategory === chip.id;
+                        const isSelected = effectiveCategory === chip.id;
                         return (
                           <button
                             key={chip.id}
@@ -763,81 +798,37 @@ export default function Formulas() {
                 {cat.category}
               </div>
               
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '10px' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'stretch' }}>
                 {cat.items.map((item, j) => {
                   const itemId = getFormulaId(item);
                   const uid = `${i}-${j}-${itemId}`;
                   const isFav = favorites.includes(itemId);
 
                   return (
-                    <div key={itemId || j} style={{ 
-                      background: 'var(--bg-card)', 
+                    <div key={itemId || j} style={{
+                      flex: '1 1 auto',
+                      minWidth: 'min(100%, 300px)',
+                      maxWidth: '100%',
+                      boxSizing: 'border-box',
+                      background: 'var(--bg-card)',
                       border: '1px solid var(--glass-border)',
-                      borderRadius: '8px', 
+                      borderRadius: '8px',
                       padding: '12px',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '8px',
                       transition: 'border-color 0.2s',
                     }} className="formula-card">
-                      {/* Card Header: Name + Favorite Toggle + Optional Delete */}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                      {/* Card Header: Name + Copy/LaTeX + Favorite + Optional Delete */}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', width: 0, minWidth: '100%' }}>
                         <div style={{ fontSize: '0.9em', fontWeight: 500, color: 'var(--text-main)', flex: 1, lineHeight: 1.3 }}>
                           {item.name}
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                          {/* Copy Formula Button */}
                           <button
                             type="button"
                             className="win-btn"
-                            data-testid={`star-btn-${itemId}`}
-                            onClick={() => toggleFavorite(itemId)}
-                            title={isFav ? 'Remove from favorites' : 'Add to favorites'}
-                            aria-label={isFav ? 'Remove from favorites' : 'Add to favorites'}
-                            aria-pressed={isFav}
-                            style={{
-                              padding: '4px',
-                              color: isFav ? '#eab308' : 'var(--text-muted)',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <Star size={15} fill={isFav ? '#eab308' : 'none'} />
-                          </button>
-                          {item.id && (
-                            <button
-                              type="button"
-                              className="win-btn"
-                              data-testid={`delete-custom-${item.id}`}
-                              onClick={() => handleDeleteCustom(item.id!)}
-                              title={t(language as Lang, 'dlcDeleteTitle')}
-                              aria-label={t(language as Lang, 'dlcDeleteTitle')}
-                              style={{ padding: '4px', color: 'var(--text-muted)', cursor: 'pointer' }}
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      
-                      {/* Formula Box: KaTeX Display + Copy Buttons */}
-                      <div style={{ 
-                        background: 'rgba(0,0,0,0.2)', 
-                        padding: '10px', 
-                        borderRadius: '6px', 
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: '8px',
-                      }}>
-                        <div
-                          style={{ overflowX: 'auto', whiteSpace: 'nowrap', flex: 1, minHeight: '24px', display: 'flex', alignItems: 'center' }}
-                          className="custom-scrollbar selectable"
-                          dangerouslySetInnerHTML={{ __html: renderFormulaHtml(item.formula) }}
-                        />
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-                          {/* Copy Formula Button */}
-                          <button 
-                            type="button"
-                            className="win-btn" 
                             data-testid="copy-formula-btn"
                             onClick={() => copyToClipboard(item.formula, `formula-${uid}`)}
                             title={t(language as Lang, 'copy')}
@@ -855,11 +846,11 @@ export default function Formulas() {
                           </button>
 
                           {/* Copy LaTeX Button */}
-                          <button 
+                          <button
                             type="button"
-                            className="win-btn" 
+                            className="win-btn"
                             data-testid="copy-latex-btn"
-                            onClick={() => copyToClipboard(formulaToLatex(item.formula), `latex-${uid}`)}
+                            onClick={() => copyToClipboard(item.latex || formulaToLatex(item.formula), `latex-${uid}`)}
                             title={t(language as Lang, 'formulasCopyLatex')}
                             aria-label={t(language as Lang, 'formulasCopyLatex')}
                             style={{
@@ -877,11 +868,71 @@ export default function Formulas() {
                             {copiedIndex === `latex-${uid}` ? <CheckCircle2 size={14} /> : <Code size={14} />}
                             <span style={{ fontSize: '10px' }}>LaTeX</span>
                           </button>
+
+                          <button
+                            type="button"
+                            className="win-btn"
+                            data-testid={`star-btn-${itemId}`}
+                            onClick={() => toggleFavorite(itemId)}
+                            title={t(language as Lang, isFav ? 'formulasFavRemove' : 'formulasFavAdd')}
+                            aria-label={t(language as Lang, isFav ? 'formulasFavRemove' : 'formulasFavAdd')}
+                            aria-pressed={isFav}
+                            style={{
+                              padding: '4px',
+                              color: isFav ? '#eab308' : 'var(--text-muted)',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Star size={15} fill={isFav ? '#eab308' : 'none'} />
+                          </button>
+                          {item.id && customFormulas.some(cf => cf.id === item.id) && (
+                            <button
+                              type="button"
+                              className="win-btn"
+                              data-testid={`delete-custom-${item.id}`}
+                              onClick={() => handleDeleteCustom(item.id!)}
+                              title={t(language as Lang, 'dlcDeleteTitle')}
+                              aria-label={t(language as Lang, 'dlcDeleteTitle')}
+                              style={{ padding: '4px', color: 'var(--text-muted)', cursor: 'pointer' }}
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          )}
                         </div>
                       </div>
 
+                      {/* Formula Box: full-width KaTeX Display */}
+                      <div
+                        className="custom-scrollbar"
+                        style={{
+                          background: 'rgba(0,0,0,0.2)',
+                          padding: '10px 14px',
+                          borderRadius: '6px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          minHeight: '44px',
+                          maxWidth: '100%',
+                          boxSizing: 'border-box',
+                          overflowX: 'auto',
+                          overflowY: 'hidden',
+                        }}
+                      >
+                        <div
+                          className="selectable"
+                          style={{
+                            whiteSpace: 'nowrap',
+                            padding: '4px 0',
+                            lineHeight: 1.5,
+                            fontSize: '0.95em',
+                            width: 'max-content',
+                            flexShrink: 0,
+                          }}
+                          dangerouslySetInnerHTML={{ __html: renderFormulaHtml(item.formula, item.latex) }}
+                        />
+                      </div>
+
                       {item.description && (
-                        <div style={{ fontSize: '0.75em', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                        <div style={{ fontSize: '0.75em', color: 'var(--text-muted)', lineHeight: 1.4, width: 0, minWidth: '100%' }}>
                           {item.description}
                         </div>
                       )}

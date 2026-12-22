@@ -65,6 +65,22 @@ export default function RegexTab({
         <h4 style={{ marginTop: 0 }}>
           {t(language, 'dtMatches')} ({regexOutput.matches.length})
         </h4>
+        {regexOutput.error && (
+          <div
+            className="selectable"
+            style={{
+              color: 'var(--status-danger, #ef4444)',
+              fontSize: '0.88em',
+              marginBottom: '8px',
+              padding: '8px',
+              background: 'var(--status-danger-bg, rgba(239, 68, 68, 0.12))',
+              borderRadius: '6px',
+              fontFamily: 'monospace',
+            }}
+          >
+            {t(language, 'dtRegexSyntaxError')}: {regexOutput.error}
+          </div>
+        )}
         {regexOutput.capped && (
           <div style={{ color: '#ffb020', fontSize: '0.85em', marginBottom: '8px' }}>
             {t(language, 'dtRegexLimit')}

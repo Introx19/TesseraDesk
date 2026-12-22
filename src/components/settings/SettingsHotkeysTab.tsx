@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSettings } from '../../contexts/SettingsContext';
 import { t, type Lang } from '../../i18n/texts';
+import { keyEventToAccelerator } from '../../utils/hotkeys';
 
 const SettingsHotkeysTab: React.FC = () => {
   const { shortcuts, commandPaletteHotkey, updateSettings, globalShortcutsEnabled, language } = useSettings();
@@ -10,33 +11,15 @@ const SettingsHotkeysTab: React.FC = () => {
     setLocalShortcuts(shortcuts);
   }, [shortcuts]);
 
-  const buildCombo = (e: React.KeyboardEvent): string | null => {
-    e.preventDefault();
-    const keys = [];
-    if (e.ctrlKey) keys.push('CommandOrControl');
-    if (e.altKey) keys.push('Alt');
-    if (e.shiftKey) keys.push('Shift');
-    if (e.metaKey && !e.ctrlKey) keys.push('CommandOrControl');
-
-    if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return null;
-    if ((e.key === 'Backspace' || e.key === 'Delete') && keys.length === 0) {
-      return '';
-    }
-
-    const pressedKey = e.key.length === 1 ? e.key.toUpperCase() : e.key;
-    keys.push(pressedKey);
-    return keys.join('+');
-  };
-
   const handleShortcutChange = (shortcutName: keyof typeof shortcuts, e: React.KeyboardEvent) => {
-    const newShortcut = buildCombo(e);
+    const newShortcut = keyEventToAccelerator(e);
     if (newShortcut === null) return;
     setLocalShortcuts(prev => ({ ...prev, [shortcutName]: newShortcut }));
     updateSettings({ shortcuts: { ...shortcuts, [shortcutName]: newShortcut } });
   };
 
   const handlePaletteHotkeyChange = (e: React.KeyboardEvent) => {
-    const newShortcut = buildCombo(e);
+    const newShortcut = keyEventToAccelerator(e);
     if (newShortcut === null) return;
     updateSettings({ commandPaletteHotkey: newShortcut });
   };
@@ -88,6 +71,17 @@ const SettingsHotkeysTab: React.FC = () => {
             className="task-input shortcut-input" 
             value={localShortcuts.toggleApp} 
             onKeyDown={(e) => handleShortcutChange('toggleApp', e)}
+            readOnly
+          />
+        </div>
+
+        <div className="shortcut-row">
+          <label style={{ flex: 1 }}>{t(language as Lang, 'toggleShortcutsShortcut')}</label>
+          <input 
+            type="text" 
+            className="task-input shortcut-input" 
+            value={localShortcuts.toggleShortcuts || ''} 
+            onKeyDown={(e) => handleShortcutChange('toggleShortcuts', e)}
             readOnly
           />
         </div>

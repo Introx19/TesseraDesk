@@ -1,5 +1,5 @@
-import bellSoundUrl from '../assets/sounds/bell.mp3';
-import digitalSoundUrl from '../assets/sounds/digital.mp3';
+import bellSoundUrl from '../assets/sounds/bell.wav';
+import digitalSoundUrl from '../assets/sounds/digital.wav';
 
 export type BuiltInSound = 'bell' | 'digital' | 'shutter';
 
@@ -7,6 +7,20 @@ const BUILTIN_AUDIO_URLS: Partial<Record<BuiltInSound, string>> = {
   bell: bellSoundUrl,
   digital: digitalSoundUrl,
 };
+
+let activeAudio: HTMLAudioElement | null = null;
+
+function stopActiveAudio(): void {
+  if (activeAudio) {
+    if (typeof activeAudio.pause === 'function') activeAudio.pause();
+    try {
+      activeAudio.currentTime = 0;
+    } catch {
+      /* ignore */
+    }
+    activeAudio = null;
+  }
+}
 
 function scheduleContextClose(ctx: AudioContext, delayMs: number): void {
   setTimeout(() => {
@@ -132,8 +146,10 @@ export function playSoundEffect(
     const assetUrl = BUILTIN_AUDIO_URLS[sound];
     if (assetUrl && typeof Audio !== 'undefined') {
       try {
+        stopActiveAudio();
         const audio = new Audio(assetUrl);
         audio.volume = Math.max(0, Math.min(1, volume / 100));
+        activeAudio = audio;
         Promise.resolve(audio.play()).catch(() => {
           playBuiltInSound(sound, volume);
         });
@@ -153,8 +169,16 @@ export function playSoundEffect(
   }
 
   try {
-    const audio = new Audio(`media:///${sound.replace(/\\/g, '/')}`);
+    stopActiveAudio();
+    const encodedPath = sound
+      .replace(/\\/g, '/')
+      .split('/')
+      .map((seg, i) => (i === 0 && /^[A-Za-z]:$/.test(seg) ? seg : encodeURIComponent(seg)))
+      .join('/')
+      .replace(/^\/+/, '');
+    const audio = new Audio(`media:///${encodedPath}`);
     audio.volume = Math.max(0, Math.min(1, volume / 100));
+    activeAudio = audio;
     Promise.resolve(audio.play()).catch((err) => console.error('Audio play failed', err));
   } catch (err) {
     console.error('Audio play failed', err);

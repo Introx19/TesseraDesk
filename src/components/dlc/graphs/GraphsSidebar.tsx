@@ -146,8 +146,8 @@ export const GraphsSidebar: React.FC<GraphsSidebarProps> = ({
                   <button
                     className={`win-btn graphs-param-btn ${animatingParams[p] ? 'active' : ''}`}
                     onClick={() => onToggleAnimateParam(p)}
-                    title={animatingParams[p] ? 'Pause' : 'Play'}
-                    aria-label={`${animatingParams[p] ? 'Pause' : 'Play'} ${p}`}
+                    title={t(language as Lang, animatingParams[p] ? 'graphsPause' : 'graphsPlay')}
+                    aria-label={`${t(language as Lang, animatingParams[p] ? 'graphsPause' : 'graphsPlay')} ${p}`}
                   >
                     {animatingParams[p] ? <Pause size={12} /> : <Play size={12} />}
                   </button>
@@ -189,8 +189,8 @@ export const GraphsSidebar: React.FC<GraphsSidebarProps> = ({
               <button
                 className={`win-btn graphs-action-btn-small ${eq.showIntegral ? 'active' : ''}`}
                 onClick={() => onToggleIntegral(eq.id)}
-                title="Integral"
-                aria-label="Integral"
+                title={t(language as Lang, 'graphsIntegral')}
+                aria-label={t(language as Lang, 'graphsIntegral')}
                 style={{ fontSize: '13px', fontWeight: 'bold' }}
               >
                 ∫
@@ -376,7 +376,7 @@ export const GraphsTableOverlay: React.FC<GraphsTableOverlayProps> = ({
 
       {equations.length > 1 && (
         <div style={{ padding: '8px 14px', display: 'flex', gap: '8px', alignItems: 'center', borderBottom: '1px solid var(--glass-border)' }}>
-          <span style={{ fontSize: '0.8em', color: 'var(--text-muted)' }}>Eq:</span>
+          <span style={{ fontSize: '0.8em', color: 'var(--text-muted)' }}>{t(language as Lang, 'graphsEqShort')}</span>
           <select
             className="input"
             value={tableEqId}
@@ -402,7 +402,7 @@ export const GraphsTableOverlay: React.FC<GraphsTableOverlayProps> = ({
           style={{ width: '52px', padding: '3px 6px', borderRadius: 'var(--radius-sm)' }}
           aria-label="Table min x"
         />
-        <span style={{ fontWeight: 500 }}>to</span>
+        <span style={{ fontWeight: 500 }}>{t(language as Lang, 'graphsTo')}</span>
         <input
           className="input"
           type="number"
@@ -411,7 +411,7 @@ export const GraphsTableOverlay: React.FC<GraphsTableOverlayProps> = ({
           style={{ width: '52px', padding: '3px 6px', borderRadius: 'var(--radius-sm)' }}
           aria-label="Table max x"
         />
-        <span style={{ fontWeight: 500 }}>step</span>
+        <span style={{ fontWeight: 500 }}>{t(language as Lang, 'graphsStep')}</span>
         <input
           className="input"
           type="number"

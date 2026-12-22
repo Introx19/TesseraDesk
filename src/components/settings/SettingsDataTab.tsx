@@ -5,6 +5,7 @@ import { useModal } from '../../contexts/ModalContext';
 import { t, type Lang } from '../../i18n/texts';
 import { createBackup, parseBackup, applyBackup, MAX_BACKUP_FILE_CHARS, type BackupErrorCode } from '../../utils/backup';
 import { saveTextFile } from '../../utils/saveFile';
+import { CURRENT_VERSION } from '../../utils/whatsNew';
 
 const PARSE_ERROR_KEYS = {
   too_big: 'backupErrTooBig',
@@ -19,7 +20,7 @@ const SettingsDataTab: React.FC = () => {
   const tr = (key: Parameters<typeof t>[1]) => t(language as Lang, key);
 
   const handleExportData = async () => {
-    const backup = createBackup(localStorage);
+    const backup = createBackup(localStorage, CURRENT_VERSION);
     const date = new Date().toISOString().split('T')[0];
     const result = await saveTextFile(`tesseradesk-backup-${date}.json`, JSON.stringify(backup, null, 2));
     // Если пользователь закрыл окно сохранения, ничего не сообщаем

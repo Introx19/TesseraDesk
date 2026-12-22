@@ -217,7 +217,7 @@ describe('ReminderScheduler', () => {
     expect(showNotification).toHaveBeenCalledTimes(3);
     expect(audioCtxInstances).toHaveLength(0);
     expect(audioInstances).toHaveLength(1);
-    expect(audioInstances[0].src).toContain('bell.mp3');
+    expect(audioInstances[0].src).toContain('bell.wav');
     expect(audioInstances[0].volume).toBeCloseTo(0.5);
   });
 
