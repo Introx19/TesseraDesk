@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { Minus, Square, X } from 'lucide-react';
 import { useSettings } from '../contexts/SettingsContext';
 import { t, type Lang } from '../i18n/texts';
 import { CURRENT_VERSION } from '../utils/whatsNew';
@@ -25,9 +26,22 @@ import {
   attachCanvasListeners,
   insertImageLayer,
 } from './imageEditor/imageEditorCanvasSetup';
+import {
+  applyLayerVisibility,
+  applyStyleToSelectedObjects,
+  isLayerEditable,
+  moveObjectsWithinLayer,
+  reorderCanvasObjectsByLayers,
+  syncObjectInteractivity,
+  type SprayDot,
+} from './imageEditor/imageEditorLayers';
 import { ImageEditorTextBar, ImageEditorTopBar } from './imageEditor/ImageEditorTopBar';
 import { ImageEditorLeftBar } from './imageEditor/ImageEditorLeftBar';
-import { ImageEditorCloseModal, ImageEditorLayersPanel } from './imageEditor/ImageEditorPropertiesPanel';
+import {
+  ImageEditorCloseModal,
+  ImageEditorLayersPanel,
+  ImageEditorShortcutsModal,
+} from './imageEditor/ImageEditorPropertiesPanel';
 
 const RESIZE_HANDLES: { type: string; style: React.CSSProperties }[] = [
   { type: 'n', style: { top: -4, left: '50%', cursor: 'ns-resize', transform: 'translateX(-50%)' } },
@@ -76,17 +90,23 @@ export default function ImageEditor() {
   const startPos = useRef({ x: 0, y: 0 });
   const activeShape = useRef<fabric.Object | null>(null);
   const isSprayingRef = useRef(false);
-  const sprayDotsRef = useRef<fabric.Circle[]>([]);
+  const sprayDotsRef = useRef<SprayDot[]>([]);
   const cropRectRef = useRef<fabric.Rect | null>(null);
   const isCroppingRef = useRef(false);
   const isSpaceDownRef = useRef(false);
   const isDraggingRef = useRef(false);
+  const wasDrawingModeBeforeSpaceRef = useRef(false);
   const lastPosRef = useRef({ x: 0, y: 0 });
 
   const historyRef = useRef<HistoryEntry[]>([]);
   const historyIdxRef = useRef(-1);
+  const savedHistoryIdxRef = useRef(0);
   const isUndoingRef = useRef(false);
+  const suppressHistoryRef = useRef(false);
   const restoreSeqRef = useRef(0);
+  const bgColorRef = useRef('white');
+  const clearHoverShadowRef = useRef<() => void>(() => {});
+  const colorDirtyRef = useRef(false);
 
   const [cropReady, setCropReady] = useState(false);
   const [exportFormat, setExportFormat] = useState<ExportFormat>('png');
@@ -105,6 +125,10 @@ export default function ImageEditor() {
     { id: 'bg', name: t(language as Lang, 'ieBackgroundLayer'), visible: true },
     { id: 'layer-1', name: `${t(language as Lang, 'ieLayerPrefix')} 1`, visible: true },
   ]);
+  const layersRef = useRef<Layer[]>(layers);
+  useEffect(() => {
+    layersRef.current = layers;
+  }, [layers]);
   const [activeLayerId, setActiveLayerId] = useState('layer-1');
   const [showLayers, setShowLayers] = useState(false);
   const dragLayerIdRef = useRef<string | null>(null);
@@ -116,7 +140,14 @@ export default function ImageEditor() {
   const [textUnderline, setTextUnderline] = useState(false);
   const [selIsText, setSelIsText] = useState(false);
   const [showClose, setShowClose] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const [copiedFlash, setCopiedFlash] = useState(false);
+  const [isMaximized, setIsMaximized] = useState(true);
+
+  useEffect(() => {
+    const unsub = window.electronAPI?.onWindowMaximized?.(setIsMaximized);
+    return () => { unsub?.(); };
+  }, []);
 
   const stateRef = useRef({ mode, color, strokeW, opacityPct, fillShapes, stepCnt, activeLayerId });
   const textStateRef = useRef<TextEditorState>({
@@ -162,39 +193,59 @@ export default function ImageEditor() {
 
   // ─── History ─────────────────────────────────────────────────────────
   const saveHistory = useCallback(() => {
-    if (isUndoingRef.current || !fabricRef.current) return;
+    if (isUndoingRef.current || suppressHistoryRef.current || !fabricRef.current) return;
     try {
+      clearHoverShadowRef.current();
       const json = JSON.stringify(fabricRef.current.toJSON());
       const { w, h } = naturalSizeRef.current;
       const next = historyRef.current.slice(0, historyIdxRef.current + 1);
-      next.push({ json, w, h });
-      if (next.length > 50) next.shift();
+      next.push({
+        json,
+        w,
+        h,
+        layers: layersRef.current.map(l => ({ ...l })),
+        activeLayerId: stateRef.current.activeLayerId,
+        bgColor: bgColorRef.current,
+      });
+      if (next.length > 50) {
+        next.shift();
+        if (savedHistoryIdxRef.current > 0) savedHistoryIdxRef.current -= 1;
+        else savedHistoryIdxRef.current = -1;
+      }
       historyRef.current = next;
       historyIdxRef.current = next.length - 1;
     } catch (e) { console.error(e); }
   }, []);
 
-  const syncLayersFromCanvas = useCallback(() => {
+  const runHistoryBatch = useCallback((fn: () => void) => {
+    suppressHistoryRef.current = true;
+    try {
+      fn();
+    } finally {
+      suppressHistoryRef.current = false;
+    }
+    saveHistory();
+  }, [saveHistory]);
+
+  const syncLayersFromCanvas = useCallback((baseLayers: Layer[]): Layer[] => {
     const c = fabricRef.current;
-    if (!c) return;
+    if (!c) return baseLayers;
     const objLayerIds = new Set<string>();
     c.getObjects().forEach(o => {
       const lid = getLayerId(o);
       if (lid && lid !== 'bg') objLayerIds.add(lid);
     });
-    if (objLayerIds.size === 0) return;
-    setLayers(prev => {
-      const existingIds = new Set(prev.map(l => l.id));
-      const missing = [...objLayerIds].filter(id => !existingIds.has(id));
-      if (missing.length === 0) return prev;
-      const layerPrefix = t(languageRef.current as Lang, 'ieLayerPrefix');
-      const added = missing.map((id, idx) => ({
-        id,
-        name: `${layerPrefix} ${prev.length + idx}`,
-        visible: true,
-      }));
-      return [...prev, ...added];
-    });
+    if (objLayerIds.size === 0) return baseLayers;
+    const existingIds = new Set(baseLayers.map(l => l.id));
+    const missing = [...objLayerIds].filter(id => !existingIds.has(id));
+    if (missing.length === 0) return baseLayers;
+    const layerPrefix = t(languageRef.current as Lang, 'ieLayerPrefix');
+    const added = missing.map((id, idx) => ({
+      id,
+      name: `${layerPrefix} ${baseLayers.length + idx}`,
+      visible: true,
+    }));
+    return [...baseLayers, ...added];
   }, []);
 
   const restoreHistoryAt = useCallback((idx: number) => {
@@ -203,11 +254,24 @@ export default function ImageEditor() {
     if (!c || !entry) return;
     const seq = ++restoreSeqRef.current;
     isUndoingRef.current = true;
+    suppressHistoryRef.current = true;
     historyIdxRef.current = idx;
     c.loadFromJSON(JSON.parse(entry.json)).then(() => {
       if (seq !== restoreSeqRef.current || fabricRef.current !== c) return;
       naturalSizeRef.current = { w: entry.w, h: entry.h };
       setCanvasSize({ w: entry.w, h: entry.h });
+      const restoredBg = entry.bgColor || 'white';
+      bgColorRef.current = restoredBg;
+      const syncedLayers = syncLayersFromCanvas(
+        entry.layers ? entry.layers.map(l => ({ ...l })) : layersRef.current
+      );
+      layersRef.current = syncedLayers;
+      setLayers(syncedLayers);
+      if (entry.activeLayerId) {
+        setActiveLayerId(entry.activeLayerId);
+      }
+      applyLayerVisibility(c, syncedLayers, restoredBg);
+      syncObjectInteractivity(c, stateRef.current.mode, syncedLayers);
       const z = applyZoomToCanvas(
         c,
         { w: entry.w, h: entry.h },
@@ -217,11 +281,12 @@ export default function ImageEditor() {
       );
       setZoom(z);
       c.renderAll();
-      syncLayersFromCanvas();
+      suppressHistoryRef.current = false;
       isUndoingRef.current = false;
     }).catch(e => {
       console.error(e);
       if (seq === restoreSeqRef.current) {
+        suppressHistoryRef.current = false;
         isUndoingRef.current = false;
       }
     });
@@ -246,6 +311,9 @@ export default function ImageEditor() {
         canvasScrollRef,
         canvasCenteringRef,
         stateRef,
+        layersRef,
+        bgColorRef,
+        suppressHistoryRef,
         saveHistory,
         scheduleTimeout,
         onCanvasSizeChange: setCanvasSize,
@@ -335,6 +403,10 @@ export default function ImageEditor() {
       isSpaceDownRef,
       isDraggingRef,
       lastPosRef,
+      layersRef,
+      bgColorRef,
+      suppressHistoryRef,
+      clearHoverShadowRef,
       saveHistory,
       scheduleTimeout,
       onZoomChange: setZoom,
@@ -386,27 +458,28 @@ export default function ImageEditor() {
     }
     const isSelect = mode === 'select';
     const isFreeDraw = ['draw', 'marker', 'chalk', 'eraser'].includes(mode);
-    const isFill = mode === 'fill';
+    const activeLayerBlocked = !isLayerEditable(layers, activeLayerId);
 
-    canvas.isDrawingMode = isFreeDraw;
+    canvas.isDrawingMode = isFreeDraw && !activeLayerBlocked;
     canvas.selection = isSelect;
 
-    canvas.getObjects().forEach(o => {
-      if (getLayerId(o) === 'bg') return;
-      o.selectable = isSelect;
-      o.evented = isSelect || isFill;
-    });
+    syncObjectInteractivity(canvas, mode, layers);
 
-    if (isFreeDraw) {
-      canvas.freeDrawingBrush = createFreeDrawingBrush(canvas, mode, color, strokeW, opacityPct);
+    if (isFreeDraw && !activeLayerBlocked) {
+      canvas.freeDrawingBrush = createFreeDrawingBrush(canvas, mode, color, strokeW, opacityPct, {
+        getActiveLayerId: () => stateRef.current.activeLayerId,
+        onErased: saveHistory,
+        isLayerLocked: (id: string) => Boolean(layersRef.current.find(l => l.id === id)?.locked),
+      });
     }
 
     if (isSelect) canvas.defaultCursor = 'default';
+    else if (activeLayerBlocked && mode !== 'pipette' && mode !== 'crop' && mode !== 'fill') canvas.defaultCursor = 'not-allowed';
     else if (mode === 'fill') canvas.defaultCursor = 'cell';
     else canvas.defaultCursor = 'crosshair';
 
     canvas.requestRenderAll();
-  }, [mode, color, strokeW, opacityPct]);
+  }, [mode, color, strokeW, opacityPct, layers, activeLayerId, saveHistory]);
 
   // ─── Actions ──────────────────────────────────────────────────────────
   const deleteSelected = useCallback(() => {
@@ -414,65 +487,82 @@ export default function ImageEditor() {
     if (!c) return;
     const objs = c.getActiveObjects();
     if (!objs.length) return;
-    objs.forEach(o => c.remove(o));
-    c.discardActiveObject();
-    c.renderAll();
-    saveHistory();
-  }, [saveHistory]);
+    runHistoryBatch(() => {
+      objs.forEach(o => c.remove(o));
+      c.discardActiveObject();
+      c.renderAll();
+    });
+  }, [runHistoryBatch]);
 
   const duplicateSelected = useCallback(async () => {
     const c = fabricRef.current;
     if (!c) return;
-    const obj = c.getActiveObject();
-    if (!obj) return;
+    const active = c.getActiveObjects();
+    if (!active.length) return;
     try {
-      const cloned = await obj.clone();
-      cloned.set({
-        left: (obj.left ?? 0) + 18,
-        top: (obj.top ?? 0) + 18,
-        evented: true,
-        selectable: true,
+      const clonedList = await Promise.all(active.map(o => o.clone()));
+      runHistoryBatch(() => {
+        clonedList.forEach(cloned => {
+          cloned.set({
+            left: (cloned.left ?? 0) + 18,
+            top: (cloned.top ?? 0) + 18,
+            evented: true,
+            selectable: true,
+          });
+          setLayerId(cloned, stateRef.current.activeLayerId);
+          c.add(cloned);
+        });
+        reorderCanvasObjectsByLayers(c, layersRef.current);
+        applyLayerVisibility(c, layersRef.current, bgColorRef.current);
+        if (clonedList.length === 1) {
+          c.setActiveObject(clonedList[0]);
+        } else {
+          c.discardActiveObject();
+          const sel = new fabric.ActiveSelection(clonedList, { canvas: c });
+          c.setActiveObject(sel);
+        }
+        c.requestRenderAll();
       });
-      setLayerId(cloned, stateRef.current.activeLayerId);
-      c.add(cloned);
-      c.setActiveObject(cloned);
-      c.requestRenderAll();
     } catch (e) { console.error(e); }
-  }, []);
+  }, [runHistoryBatch]);
 
   const flipHorizontal = useCallback(() => {
     const c = fabricRef.current;
     if (!c) return;
     const objs = c.getActiveObjects();
     if (!objs.length) return;
-    objs.forEach(o => o.set('flipX', !o.flipX));
-    c.requestRenderAll();
-    saveHistory();
-  }, [saveHistory]);
+    runHistoryBatch(() => {
+      objs.forEach(o => o.set('flipX', !o.flipX));
+      c.requestRenderAll();
+    });
+  }, [runHistoryBatch]);
 
   const rotate90 = useCallback(() => {
     const c = fabricRef.current;
     if (!c) return;
     const objs = c.getActiveObjects();
     if (!objs.length) return;
-    objs.forEach(o => {
-      o.rotate(((o.angle ?? 0) + 90) % 360);
-      o.setCoords();
+    runHistoryBatch(() => {
+      objs.forEach(o => {
+        o.rotate(((o.angle ?? 0) + 90) % 360);
+        o.setCoords();
+      });
+      c.requestRenderAll();
     });
-    c.requestRenderAll();
-    saveHistory();
-  }, [saveHistory]);
+  }, [runHistoryBatch]);
 
   const clearCanvas = () => {
     const c = fabricRef.current;
     if (!c) return;
-    const bg = c.getObjects().filter(o => getLayerId(o) === 'bg');
-    c.clear();
-    c.backgroundColor = 'white';
-    bg.forEach(o => c.add(o));
-    setStepCnt(1);
-    c.renderAll();
-    saveHistory();
+    runHistoryBatch(() => {
+      const bg = c.getObjects().filter(o => getLayerId(o) === 'bg');
+      c.clear();
+      bgColorRef.current = 'white';
+      bg.forEach(o => c.add(o));
+      applyLayerVisibility(c, layersRef.current, bgColorRef.current);
+      setStepCnt(1);
+      c.renderAll();
+    });
   };
 
   const cancelCrop = useCallback(() => {
@@ -495,41 +585,52 @@ export default function ImageEditor() {
     const cropW = Math.max(20, Math.round(rect.width ?? 0));
     const cropH = Math.max(20, Math.round(rect.height ?? 0));
 
-    c.remove(rect);
-    cropRectRef.current = null;
-    isCroppingRef.current = false;
-    setCropReady(false);
+    runHistoryBatch(() => {
+      c.remove(rect);
+      cropRectRef.current = null;
+      isCroppingRef.current = false;
+      setCropReady(false);
 
-    c.getObjects().forEach(obj => {
-      obj.set({
-        left: (obj.left ?? 0) - cropLeft,
-        top: (obj.top ?? 0) - cropTop,
+      c.getObjects().forEach(obj => {
+        obj.set({
+          left: (obj.left ?? 0) - cropLeft,
+          top: (obj.top ?? 0) - cropTop,
+        });
+        obj.setCoords();
       });
-      obj.setCoords();
-    });
 
-    naturalSizeRef.current = { w: cropW, h: cropH };
-    setCanvasSize({ w: cropW, h: cropH });
-    applyZoom(zoom);
-    c.renderAll();
-    saveHistory();
+      naturalSizeRef.current = { w: cropW, h: cropH };
+      setCanvasSize({ w: cropW, h: cropH });
+      applyZoom(zoom);
+      c.renderAll();
+    });
     setMode('select');
-  }, [applyZoom, zoom, saveHistory]);
+  }, [applyZoom, zoom, runHistoryBatch]);
 
   const getExportDataUrl = useCallback((fmt: ExportFormat = 'png') => {
     const c = fabricRef.current;
     if (!c) return '';
+    clearHoverShadowRef.current();
     return exportCanvasDataUrl(c, naturalSizeRef.current, cropRectRef.current, fmt);
   }, []);
 
-  const saveToDisk = () => {
+  const saveToDisk = async () => {
     const data = getExportDataUrl(exportFormat);
     if (!data) return;
     const ext = exportFormat === 'jpeg' ? 'jpg' : exportFormat;
+    const filename = `TesseraDesk_${Date.now()}.${ext}`;
+    if (window.electronAPI?.saveImageFile) {
+      const res = await window.electronAPI.saveImageFile(data, filename, exportFormat);
+      if (res?.saved) {
+        savedHistoryIdxRef.current = historyIdxRef.current;
+      }
+      return;
+    }
     const a = document.createElement('a');
     a.href = data;
-    a.download = `TesseraDesk_${Date.now()}.${ext}`;
+    a.download = filename;
     a.click();
+    savedHistoryIdxRef.current = historyIdxRef.current;
   };
 
   const copyToClipboard = useCallback(async () => {
@@ -546,38 +647,137 @@ export default function ImageEditor() {
   // ─── Text options → apply to selected text ─────────────────────────────
   useEffect(() => {
     textStateRef.current = { textFont, textSize, textBold, textItalic, textUnderline };
+  }, [textFont, textSize, textBold, textItalic, textUnderline]);
+
+  const applyTextStyleToSelected = useCallback((patch: Partial<{
+    fontFamily: string;
+    fontSize: number;
+    fontWeight: string;
+    fontStyle: string;
+    underline: boolean;
+    fill: string;
+  }>) => {
     const canvas = fabricRef.current;
     if (!canvas) return;
     const obj = canvas.getActiveObject();
     if (obj?.type === 'i-text') {
-      (obj as fabric.IText).set({
-        fontFamily: textFont,
-        fontSize: textSize,
-        fontWeight: textBold ? 'bold' : 'normal',
-        fontStyle: textItalic ? 'italic' : 'normal',
-        underline: textUnderline,
-        fill: color,
-      });
-      canvas.renderAll();
+      (obj as fabric.IText).set(patch);
+      canvas.requestRenderAll();
+      saveHistory();
     }
-  }, [textFont, textSize, textBold, textItalic, textUnderline, color]);
+  }, [saveHistory]);
+
+  const handleColorPreview = useCallback((nextColor: string) => {
+    setColor(nextColor);
+    const canvas = fabricRef.current;
+    if (!canvas) return;
+    const active = canvas.getActiveObjects();
+    if (active.length > 0 && applyStyleToSelectedObjects(active, { color: nextColor })) {
+      colorDirtyRef.current = true;
+      canvas.requestRenderAll();
+    }
+  }, []);
+
+  const handleColorCommit = useCallback(() => {
+    if (!colorDirtyRef.current) return;
+    colorDirtyRef.current = false;
+    saveHistory();
+  }, [saveHistory]);
+
+  const handleColorChange = useCallback((nextColor: string) => {
+    setColor(nextColor);
+    const canvas = fabricRef.current;
+    if (!canvas) return;
+    const active = canvas.getActiveObjects();
+    if (active.length > 0 && applyStyleToSelectedObjects(active, { color: nextColor })) {
+      colorDirtyRef.current = false;
+      canvas.requestRenderAll();
+      saveHistory();
+    }
+  }, [saveHistory]);
+
+  const handleStrokeWChange = useCallback((nextW: number) => {
+    setStrokeW(nextW);
+    const canvas = fabricRef.current;
+    if (!canvas) return;
+    const active = canvas.getActiveObjects();
+    if (active.length > 0 && applyStyleToSelectedObjects(active, { strokeWidth: nextW })) {
+      canvas.requestRenderAll();
+    }
+  }, []);
+
+  const handleStrokeWCommit = useCallback(() => {
+    const active = fabricRef.current?.getActiveObjects() || [];
+    if (active.length > 0) {
+      saveHistory();
+    }
+  }, [saveHistory]);
 
   // ─── Keyboard shortcuts & canvas resize pointer listeners ──────────────
   useEffect(() => {
+    const releaseSpacePan = () => {
+      if (!isSpaceDownRef.current) return;
+      isSpaceDownRef.current = false;
+      isDraggingRef.current = false;
+      const c = fabricRef.current;
+      if (c) {
+        const m = stateRef.current.mode;
+        const activeLayerBlocked = !isLayerEditable(layersRef.current, stateRef.current.activeLayerId);
+        c.isDrawingMode = ['draw', 'marker', 'chalk', 'eraser'].includes(m) && !activeLayerBlocked;
+        c.selection = m === 'select';
+        c.defaultCursor = m === 'select'
+          ? 'default'
+          : activeLayerBlocked && m !== 'pipette' && m !== 'crop' && m !== 'fill'
+            ? 'not-allowed'
+            : m === 'fill'
+              ? 'cell'
+              : 'crosshair';
+        c.requestRenderAll();
+      }
+    };
+
     const onDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && showClose) {
-        e.preventDefault();
-        setShowClose(false);
+      if (showShortcuts) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          setShowShortcuts(false);
+        }
+        return;
+      }
+      if (showClose) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          setShowClose(false);
+        }
         return;
       }
       const tag = (document.activeElement as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const activeObj = fabricRef.current?.getActiveObject();
+      if (activeObj && (activeObj as fabric.IText).isEditing) return;
+
+      if (e.key === 'Escape' && cropRectRef.current) {
+        e.preventDefault();
+        cancelCrop();
+        return;
+      }
+      if ((e.key === '?' || e.key === 'F1') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setShowShortcuts(prev => !prev);
+        return;
+      }
+
       if (e.code === 'Space') {
         e.preventDefault();
+        if (e.repeat) return;
         isSpaceDownRef.current = true;
-        if (fabricRef.current) {
-          fabricRef.current.defaultCursor = 'grab';
-          fabricRef.current.requestRenderAll();
+        const c = fabricRef.current;
+        if (c) {
+          wasDrawingModeBeforeSpaceRef.current = c.isDrawingMode;
+          c.isDrawingMode = false;
+          c.selection = false;
+          c.defaultCursor = 'grab';
+          c.requestRenderAll();
         }
         return;
       }
@@ -595,25 +795,17 @@ export default function ImageEditor() {
         return;
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
-        const a = fabricRef.current?.getActiveObject();
-        if (a && (a as fabric.IText).isEditing) return;
         deleteSelected();
       }
       const keyMap: Record<string, DrawMode> = {
         KeyV: 'select', KeyP: 'draw', KeyH: 'marker', KeyE: 'eraser',
-        KeyR: 'rect', KeyC: 'circle', KeyL: 'line', KeyA: 'arrow', KeyT: 'text',
+        KeyR: 'rect', KeyC: 'circle', KeyL: 'line', KeyA: 'arrow', KeyT: 'text', KeyB: 'blur',
       };
       if (keyMap[e.code] && !e.ctrlKey && !e.metaKey) selectMode(keyMap[e.code]);
     };
     const onUp = (e: KeyboardEvent) => {
       if (e.code === 'Space') {
-        isSpaceDownRef.current = false;
-        isDraggingRef.current = false;
-        if (fabricRef.current) {
-          const m = stateRef.current.mode;
-          fabricRef.current.defaultCursor = m === 'select' ? 'default' : m === 'fill' ? 'cell' : 'crosshair';
-          fabricRef.current.requestRenderAll();
-        }
+        releaseSpacePan();
       }
     };
     const onPointerMove = (e: PointerEvent) => {
@@ -631,31 +823,33 @@ export default function ImageEditor() {
     };
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
+    window.addEventListener('blur', releaseSpacePan);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     return () => {
       window.removeEventListener('keydown', onDown);
       window.removeEventListener('keyup', onUp);
+      window.removeEventListener('blur', releaseSpacePan);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
     };
-  }, [handleUndo, handleRedo, zoom, saveHistory, copyToClipboard, deleteSelected, duplicateSelected, showClose, selectMode]);
+  }, [handleUndo, handleRedo, zoom, saveHistory, copyToClipboard, deleteSelected, duplicateSelected, cancelCrop, showClose, showShortcuts, selectMode]);
 
   const bringForward = () => {
     const c = fabricRef.current;
     if (!c) return;
-    c.getActiveObjects().forEach(o => c.bringObjectForward(o));
-    c.discardActiveObject();
-    c.renderAll();
-    saveHistory();
+    if (moveObjectsWithinLayer(c, c.getActiveObjects(), 'forward')) {
+      c.renderAll();
+      saveHistory();
+    }
   };
   const sendBackward = () => {
     const c = fabricRef.current;
     if (!c) return;
-    c.getActiveObjects().forEach(o => c.sendObjectBackwards(o));
-    c.discardActiveObject();
-    c.renderAll();
-    saveHistory();
+    if (moveObjectsWithinLayer(c, c.getActiveObjects(), 'backward')) {
+      c.renderAll();
+      saveHistory();
+    }
   };
   const doSaveAndClose = async () => {
     const data = getExportDataUrl(exportFormat);
@@ -665,6 +859,7 @@ export default function ImageEditor() {
     if (window.electronAPI?.saveImageFile) {
       const res = await window.electronAPI.saveImageFile(data, filename, exportFormat);
       if (!res?.saved) return;
+      savedHistoryIdxRef.current = historyIdxRef.current;
       window.electronAPI.closePreviewWindow?.();
       window.close();
       return;
@@ -673,6 +868,7 @@ export default function ImageEditor() {
     a.href = data;
     a.download = filename;
     a.click();
+    savedHistoryIdxRef.current = historyIdxRef.current;
     scheduleTimeout(() => {
       window.electronAPI?.closePreviewWindow?.();
       window.close();
@@ -682,65 +878,90 @@ export default function ImageEditor() {
     window.electronAPI?.closePreviewWindow();
     window.close();
   };
+  const handleCloseEditor = () => {
+    if (historyIdxRef.current === savedHistoryIdxRef.current) {
+      doCloseNoSave();
+    } else {
+      setShowClose(true);
+    }
+  };
 
   // ─── Layer management ─────────────────────────────────────────────────
   const addLayer = () => {
     const id = `layer-${Date.now()}`;
     const layerPrefix = t(language as Lang, 'ieLayerPrefix');
-    setLayers(p => [...p, { id, name: `${layerPrefix} ${p.length}`, visible: true }]);
+    const next = [...layersRef.current, { id, name: `${layerPrefix} ${layersRef.current.length}`, visible: true }];
+    layersRef.current = next;
+    setLayers(next);
     setActiveLayerId(id);
   };
   const delLayer = (id: string) => {
     if (id === 'bg') return;
+    const next = layersRef.current.filter(l => l.id !== id);
+    layersRef.current = next;
+    setLayers(next);
+    setActiveLayerId(next[next.length - 1]?.id ?? 'bg');
     const c = fabricRef.current;
     if (c) {
-      c.getObjects().filter(o => getLayerId(o) === id).forEach(o => c.remove(o));
-      c.renderAll();
-      saveHistory();
+      runHistoryBatch(() => {
+        c.getObjects().filter(o => getLayerId(o) === id).forEach(o => c.remove(o));
+        c.renderAll();
+      });
     }
-    setLayers(p => {
-      const n = p.filter(l => l.id !== id);
-      setActiveLayerId(n[n.length - 1]?.id ?? 'bg');
-      return n;
-    });
   };
   const toggleVisible = (id: string) => {
     const c = fabricRef.current;
-    setLayers(p => p.map(l => {
-      if (l.id !== id) return l;
-      const nv = !l.visible;
-      if (c) {
-        c.getObjects().filter(o => getLayerId(o) === id).forEach(o => { o.visible = nv; });
+    const next = layersRef.current.map(l => (l.id === id ? { ...l, visible: !l.visible } : l));
+    layersRef.current = next;
+    setLayers(next);
+    if (c) {
+      runHistoryBatch(() => {
+        applyLayerVisibility(c, next, bgColorRef.current);
         c.renderAll();
-      }
-      return { ...l, visible: nv };
-    }));
+      });
+    }
   };
-  const renameLayer = (id: string, name: string) =>
-    setLayers(p => p.map(l => (l.id === id ? { ...l, name } : l)));
+  const toggleLock = (id: string) => {
+    if (id === 'bg') return;
+    const c = fabricRef.current;
+    const next = layersRef.current.map(l => (l.id === id ? { ...l, locked: !l.locked } : l));
+    layersRef.current = next;
+    setLayers(next);
+    if (c) {
+      runHistoryBatch(() => {
+        syncObjectInteractivity(c, stateRef.current.mode, next);
+        const active = c.getActiveObjects();
+        if (active.some(o => (getLayerId(o) ?? 'layer-1') === id)) {
+          c.discardActiveObject();
+        }
+        c.requestRenderAll();
+      });
+    }
+  };
+  const renameLayer = (id: string, name: string) => {
+    const next = layersRef.current.map(l => (l.id === id ? { ...l, name } : l));
+    layersRef.current = next;
+    setLayers(next);
+  };
   const onLayerDragStart = (id: string) => { dragLayerIdRef.current = id; };
   const onLayerDrop = (targetId: string) => {
     const fromId = dragLayerIdRef.current;
     dragLayerIdRef.current = null;
     if (!fromId || fromId === targetId || fromId === 'bg' || targetId === 'bg') return;
-    const fi = layers.findIndex(l => l.id === fromId);
-    const ti = layers.findIndex(l => l.id === targetId);
+    const fi = layersRef.current.findIndex(l => l.id === fromId);
+    const ti = layersRef.current.findIndex(l => l.id === targetId);
     if (fi === -1 || ti === -1) return;
-    const next = [...layers];
+    const next = [...layersRef.current];
     const [moved] = next.splice(fi, 1);
     next.splice(ti, 0, moved);
+    layersRef.current = next;
     setLayers(next);
     const c = fabricRef.current;
     if (c) {
-      const layerOrder = new Map(next.map((l, idx) => [l.id, idx]));
-      const sorted = [...c.getObjects()].sort((a, b) => {
-        const la = layerOrder.get(getLayerId(a) ?? 'bg') ?? 0;
-        const lb = layerOrder.get(getLayerId(b) ?? 'bg') ?? 0;
-        return la - lb;
+      runHistoryBatch(() => {
+        reorderCanvasObjectsByLayers(c, next);
+        c.requestRenderAll();
       });
-      sorted.forEach((obj, idx) => c.moveObjectTo(obj, idx));
-      c.requestRenderAll();
-      saveHistory();
     }
   };
 
@@ -753,6 +974,13 @@ export default function ImageEditor() {
       c.requestRenderAll();
     }
   };
+
+  const handleOpacityCommit = useCallback(() => {
+    const active = fabricRef.current?.getActiveObjects() || [];
+    if (active.length > 0) {
+      saveHistory();
+    }
+  }, [saveHistory]);
 
   const handleResizeStart = (type: string) => (e: React.PointerEvent) => {
     e.preventDefault();
@@ -786,21 +1014,105 @@ export default function ImageEditor() {
         />
       )}
 
+      {showShortcuts && (
+        <ImageEditorShortcutsModal
+          language={language}
+          onClose={() => setShowShortcuts(false)}
+        />
+      )}
+
+      {/* ── Window titlebar (draggable, supports windowed / maximized toggle) ── */}
+      <div
+        onDoubleClick={() => window.electronAPI?.windowToggleMaximize?.()}
+        style={{
+          height: 30,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '0 8px 0 12px',
+          background: 'var(--bg-card)',
+          borderBottom: '1px solid var(--glass-border)',
+          flexShrink: 0,
+          WebkitAppRegion: 'drag',
+          userSelect: 'none',
+        } as React.CSSProperties}
+      >
+        <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', letterSpacing: 0.3 }}>
+          TesseraDesk · {t(language as Lang, 'paint')}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => window.electronAPI?.windowMinimize()}
+            title={t(language as Lang, 'minimizeWindow')}
+            style={{ width: 26, height: 22, padding: 0, background: 'transparent', color: 'var(--text-muted)' }}
+          >
+            <Minus size={14} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => window.electronAPI?.windowToggleMaximize?.()}
+            title={t(language as Lang, isMaximized ? 'restoreWindow' : 'maximizeWindow')}
+            style={{ width: 26, height: 22, padding: 0, background: 'transparent', color: 'var(--text-muted)' }}
+          >
+            {isMaximized ? (
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="8" y="3" width="13" height="13" rx="2" />
+                <path d="M5 8H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1" />
+              </svg>
+            ) : (
+              <Square size={12} />
+            )}
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={handleCloseEditor}
+            title={t(language as Lang, 'closeWindow')}
+            style={{ width: 26, height: 22, padding: 0, background: 'transparent', color: 'rgba(255,80,80,0.9)' }}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      </div>
+
       {showTextBar && (
         <ImageEditorTextBar
           language={language}
           textFont={textFont}
-          onTextFontChange={setTextFont}
+          onTextFontChange={font => {
+            setTextFont(font);
+            applyTextStyleToSelected({ fontFamily: font });
+          }}
           textSize={textSize}
-          onTextSizeChange={setTextSize}
+          onTextSizeChange={size => {
+            setTextSize(size);
+            applyTextStyleToSelected({ fontSize: size });
+          }}
           textBold={textBold}
-          onToggleBold={() => setTextBold(p => !p)}
+          onToggleBold={() => {
+            const next = !textBold;
+            setTextBold(next);
+            applyTextStyleToSelected({ fontWeight: next ? 'bold' : 'normal' });
+          }}
           textItalic={textItalic}
-          onToggleItalic={() => setTextItalic(p => !p)}
+          onToggleItalic={() => {
+            const next = !textItalic;
+            setTextItalic(next);
+            applyTextStyleToSelected({ fontStyle: next ? 'italic' : 'normal' });
+          }}
           textUnderline={textUnderline}
-          onToggleUnderline={() => setTextUnderline(p => !p)}
+          onToggleUnderline={() => {
+            const next = !textUnderline;
+            setTextUnderline(next);
+            applyTextStyleToSelected({ underline: next });
+          }}
           color={color}
-          onColorChange={setColor}
+          onColorChange={handleColorChange}
+          onColorPreview={handleColorPreview}
+          onColorCommit={handleColorCommit}
         />
       )}
 
@@ -810,11 +1122,15 @@ export default function ImageEditor() {
           mode={mode}
           onSelectMode={selectMode}
           color={color}
-          onColorChange={setColor}
+          onColorChange={handleColorChange}
+          onColorPreview={handleColorPreview}
+          onColorCommit={handleColorCommit}
           strokeW={strokeW}
-          onStrokeWChange={setStrokeW}
+          onStrokeWChange={handleStrokeWChange}
+          onStrokeWCommit={handleStrokeWCommit}
           opacityPct={opacityPct}
           onOpacityChange={handleOpacityChange}
+          onOpacityCommit={handleOpacityCommit}
           fillShapes={fillShapes}
           onFillShapesChange={setFillShapes}
           onBringForward={bringForward}
@@ -828,36 +1144,51 @@ export default function ImageEditor() {
           onClearCanvas={clearCanvas}
         />
 
-        {/* ── Canvas area (scrollable, properly centered) ── */}
+        {/* ── Canvas area (scrollable, properly centered, fixed floating topbar) ── */}
         <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: 'var(--bg-main)' }}>
+          <ImageEditorTopBar
+            language={language}
+            cropReady={cropReady}
+            onApplyCrop={applyCrop}
+            onCancelCrop={cancelCrop}
+            fileInputRef={fileInputRef}
+            onImportImage={src => addImageLayerRef.current?.(src)}
+            zoom={zoom}
+            zoomPct={zoomPct}
+            onApplyZoom={applyZoom}
+            onFitToScreen={fitToScreen}
+            showLayers={showLayers}
+            onToggleLayers={() => setShowLayers(p => !p)}
+            showShortcuts={showShortcuts}
+            onToggleShortcuts={() => setShowShortcuts(p => !p)}
+            copiedFlash={copiedFlash}
+            onCopyToClipboard={copyToClipboard}
+            exportFormat={exportFormat}
+            onCycleExportFormat={() => setExportFormat(f => (f === 'png' ? 'jpeg' : f === 'jpeg' ? 'webp' : 'png'))}
+            onSaveToDisk={saveToDisk}
+          />
+
           <div
             ref={canvasScrollRef}
             style={{ position: 'absolute', inset: 0, overflow: 'auto', scrollbarColor: 'var(--glass-border) transparent' }}
           >
-            <ImageEditorTopBar
-              language={language}
-              cropReady={cropReady}
-              onApplyCrop={applyCrop}
-              onCancelCrop={cancelCrop}
-              fileInputRef={fileInputRef}
-              onImportImage={src => addImageLayerRef.current?.(src)}
-              zoom={zoom}
-              zoomPct={zoomPct}
-              onApplyZoom={applyZoom}
-              onFitToScreen={fitToScreen}
-              showLayers={showLayers}
-              onToggleLayers={() => setShowLayers(p => !p)}
-              copiedFlash={copiedFlash}
-              onCopyToClipboard={copyToClipboard}
-              exportFormat={exportFormat}
-              onCycleExportFormat={() => setExportFormat(f => (f === 'png' ? 'jpeg' : f === 'jpeg' ? 'webp' : 'png'))}
-              onSaveToDisk={saveToDisk}
-              onMinimize={() => window.electronAPI?.windowMinimize()}
-              onCloseEditor={() => setShowClose(true)}
-            />
-
             <div ref={canvasCenteringRef} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <div style={{ position: 'relative', boxShadow: '0 16px 70px rgba(0,0,0,0.85)', borderRadius: 2, background: 'var(--bg-main)', flexShrink: 0 }}>
+              <div
+                style={{
+                  position: 'relative',
+                  boxShadow: '0 16px 70px rgba(0,0,0,0.85)',
+                  borderRadius: 2,
+                  backgroundImage:
+                    'linear-gradient(45deg, rgba(128,128,128,0.18) 25%, transparent 25%), ' +
+                    'linear-gradient(-45deg, rgba(128,128,128,0.18) 25%, transparent 25%), ' +
+                    'linear-gradient(45deg, transparent 75%, rgba(128,128,128,0.18) 75%), ' +
+                    'linear-gradient(-45deg, transparent 75%, rgba(128,128,128,0.18) 75%)',
+                  backgroundSize: '16px 16px',
+                  backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0',
+                  backgroundColor: '#1e1e24',
+                  flexShrink: 0,
+                }}
+              >
                 <canvas ref={canvasRef} style={{ display: 'block' }} />
                 {RESIZE_HANDLES.map(h => (
                   <div
@@ -884,6 +1215,7 @@ export default function ImageEditor() {
             onAddLayer={addLayer}
             onDeleteLayer={delLayer}
             onToggleVisible={toggleVisible}
+            onToggleLock={toggleLock}
             onRenameLayer={renameLayer}
             onLayerDragStart={onLayerDragStart}
             onLayerDrop={onLayerDrop}
@@ -901,7 +1233,11 @@ export default function ImageEditor() {
         <span>·</span>
         <span>{t(language as Lang, 'ieZoom')} {zoomPct}%</span>
         <span>·</span>
-        <span>{t(language as Lang, 'editorStatusLayer')}: {layers.find(l => l.id === activeLayerId)?.name ?? '—'}</span>
+        <span>
+          {t(language as Lang, 'editorStatusLayer')}: {layers.find(l => l.id === activeLayerId)?.name ?? '—'}
+          {layers.find(l => l.id === activeLayerId)?.locked ? ' 🔒' : ''}
+          {layers.find(l => l.id === activeLayerId)?.visible === false ? (language === 'ru' ? ' (скрыт)' : ' (hidden)') : ''}
+        </span>
         <span>·</span>
         <span>{t(language as Lang, 'editorStatusHint')}</span>
         <span>·</span>

@@ -71,6 +71,8 @@ describe('ScreenshotSelect Component', () => {
 
     mockDrawImage = vi.fn();
     mockGetContext = vi.fn(() => ({
+      fillStyle: '',
+      fillRect: vi.fn(),
       drawImage: mockDrawImage,
     }));
     mockToDataURL = vi.fn(() => CROPPED_DATA_URL);

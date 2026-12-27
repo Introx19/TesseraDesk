@@ -110,6 +110,7 @@ ${cssUrl ? `<link rel="stylesheet" href="${cssUrl}" />` : ''}
     writeTextToClipboard: (text) => callHost('clipboard-write', text),
     readTextFromClipboard: () => callHost('clipboard-read'),
     openExternal: (url) => callHost('open-external', url),
+    saveImageFile: (dataUrl, defaultFilename) => callHost('save-image-file', { dataUrl, defaultFilename }),
   };
 
   let mod = null;
@@ -324,6 +325,27 @@ export default function PluginShell({ plugin }: PluginShellProps) {
                 result = false;
               }
               break;
+            case 'save-image-file': {
+              const p = data.payload;
+              if (
+                !p ||
+                typeof p !== 'object' ||
+                typeof p.dataUrl !== 'string' ||
+                !/^data:image\/(png|jpeg|webp);base64,/i.test(p.dataUrl) ||
+                p.dataUrl.length > 15 * 1024 * 1024
+              ) {
+                result = false;
+                break;
+              }
+              const fmtMatch = /^data:image\/(png|jpeg|webp);base64,/i.exec(p.dataUrl);
+              const fmt = (fmtMatch?.[1]?.toLowerCase() || 'png') as 'png' | 'jpeg' | 'webp';
+              const safeName = String(p.defaultFilename || `export.${fmt}`)
+                .replace(/[^a-zA-Z0-9._-]/g, '_')
+                .slice(0, 120);
+              const res = await window.electronAPI?.saveImageFile?.(p.dataUrl, safeName, fmt);
+              result = Boolean(res?.saved);
+              break;
+            }
             default:
               result = null;
           }

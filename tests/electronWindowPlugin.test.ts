@@ -91,7 +91,7 @@ vi.mock('electron', () => {
   };
 });
 
-import { getPluginWindowConfig } from '../electron/modules/pluginManager';
+import { getPluginWindowConfig, TRUSTED_PUBLIC_KEYS, verifyPluginSignature } from '../electron/modules/pluginManager';
 import { initWindowManager, openToolWin } from '../electron/modules/windowManager';
 import { initSystemHandlers } from '../electron/modules/systemHandlers';
 import { appState } from '../electron/modules/state';
@@ -244,5 +244,21 @@ describe('Electron window, plugin config, and open-external handlers', () => {
     } finally {
       errSpy.mockRestore();
     }
+  });
+
+  it('verifies plugin signatures against TRUSTED_PUBLIC_KEYS and rejects missing or tampered signatures', () => {
+    expect(TRUSTED_PUBLIC_KEYS).toHaveLength(2);
+    expect(new Set(TRUSTED_PUBLIC_KEYS).size).toBe(2);
+    for (const key of TRUSTED_PUBLIC_KEYS) {
+      expect(key).toContain('BEGIN PUBLIC KEY');
+    }
+
+    const pluginDir = path.join(mocks.tempUserDataDir, 'plugins', 'sig-test');
+    fs.mkdirSync(pluginDir, { recursive: true });
+    const mainPath = path.join(pluginDir, 'index.js');
+    fs.writeFileSync(mainPath, 'export function mount() {}', 'utf-8');
+
+    expect(verifyPluginSignature({ id: 'sig-test', name: 'Sig Test', version: '1.0.0' }, mainPath)).toBe(false);
+    expect(verifyPluginSignature({ id: 'sig-test', name: 'Sig Test', version: '1.0.0', signature: 'not-valid-base64-sig' }, mainPath)).toBe(false);
   });
 });

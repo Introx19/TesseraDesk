@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { X, Sparkles, Camera, BookOpen, Monitor, ShieldCheck } from 'lucide-react';
+import { X, Sparkles, Paintbrush, Film, Grid3x3, Monitor } from 'lucide-react';
 import { useSettings } from '../contexts/SettingsContext';
 import { CURRENT_VERSION } from '../utils/whatsNew';
 import { t, type Lang } from '../i18n/texts';
@@ -71,7 +71,7 @@ export default function WhatsNewModal({ onClose }: WhatsNewModalProps) {
 
   const items = [
     {
-      Icon: Camera,
+      Icon: Paintbrush,
       color: 'color-mix(in srgb, #ec4899 68%, var(--text-main))',
       bg: 'rgba(236, 72, 153, 0.14)',
       category: t(lang, 'whatsNewCatEditor'),
@@ -79,7 +79,7 @@ export default function WhatsNewModal({ onClose }: WhatsNewModalProps) {
       desc: t(lang, 'whatsNewV19_1_Desc'),
     },
     {
-      Icon: BookOpen,
+      Icon: Film,
       color: 'color-mix(in srgb, #8b5cf6 68%, var(--text-main))',
       bg: 'rgba(139, 92, 246, 0.14)',
       category: t(lang, 'whatsNewCatWorkspace'),
@@ -87,7 +87,7 @@ export default function WhatsNewModal({ onClose }: WhatsNewModalProps) {
       desc: t(lang, 'whatsNewV19_2_Desc'),
     },
     {
-      Icon: Monitor,
+      Icon: Grid3x3,
       color: 'color-mix(in srgb, #0ea5e9 68%, var(--text-main))',
       bg: 'rgba(14, 165, 233, 0.14)',
       category: t(lang, 'whatsNewCatTools'),
@@ -95,7 +95,7 @@ export default function WhatsNewModal({ onClose }: WhatsNewModalProps) {
       desc: t(lang, 'whatsNewV19_3_Desc'),
     },
     {
-      Icon: ShieldCheck,
+      Icon: Monitor,
       color: 'color-mix(in srgb, #10b981 68%, var(--text-main))',
       bg: 'rgba(16, 185, 129, 0.14)',
       category: t(lang, 'whatsNewCatEngine'),

@@ -28,6 +28,7 @@ export const TOOLS_REGISTRY: ToolRegistryItem[] = [
   { id: 'humanTyper', nameKey: 'htTitle', defaultName: 'Human Typer', defaultSize: { width: 520, height: 540 }, minSize: { width: 480, height: 460 } },
   { id: 'superHumanizer', nameKey: 'shTitle', defaultName: 'Super Humanizer', defaultSize: { width: 1150, height: 780 }, minSize: { width: 820, height: 560 } },
   { id: 'creatorStudio', nameKey: 'creatorStudio', defaultName: 'Creator Studio', defaultSize: { width: 640, height: 620 }, minSize: { width: 460, height: 480 } },
+  { id: 'videoToGif', nameKey: 'dlc_videoToGif_name', defaultName: 'Video to GIF', defaultSize: { width: 760, height: 660 }, minSize: { width: 520, height: 500 } },
 
   { id: 'screenshot', nameKey: 'screenshot', defaultName: 'Screenshot', defaultSize: { width: 0, height: 0 }, minSize: { width: 0, height: 0 }, isUtility: true },
   { id: 'paint', nameKey: 'paint', defaultName: 'Image Editor', defaultSize: { width: 1200, height: 800 }, minSize: { width: 860, height: 600 }, isUtility: true },

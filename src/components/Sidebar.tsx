@@ -4,7 +4,7 @@ import { t, type Lang } from '../i18n/texts';
 import { 
   Timer as TimerIcon, Hourglass, Pin, Calculator as CalculatorIcon, List, 
   StickyNote, FlaskConical, LineChart, BookOpen, FunctionSquare, Scale, 
-  Globe, Terminal, MousePointerClick, Coins, Keyboard, Sparkles, Code2, 
+  Globe, Terminal, MousePointerClick, Coins, Keyboard, Sparkles, Code2, Film, 
   Scissors, Palette, LayoutGrid, ChevronsUp, Moon, Droplet, ChevronDown, 
   Settings as SettingsIcon, PanelRightClose, Minus, X, type LucideIcon
 } from 'lucide-react';
@@ -170,6 +170,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               case 'humanTyper': IconComponent = Keyboard; title = t(language as Lang, 'htTitle'); break;
               case 'superHumanizer': IconComponent = Sparkles; title = t(language as Lang, 'shTitle'); break;
               case 'creatorStudio': IconComponent = Code2; title = t(language as Lang, 'creatorStudio'); break;
+              case 'videoToGif': IconComponent = Film; title = t(language as Lang, 'dlc_videoToGif_name'); break;
               case 'screenshot': IconComponent = Scissors; title = t(language as Lang, 'screenshot'); onClickAction = takeScreenshot; break;
               case 'paint': IconComponent = Palette; title = t(language as Lang, 'paint'); onClickAction = openPaint; break;
             }

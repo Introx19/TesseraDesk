@@ -1,6 +1,6 @@
 # Карта проекта TesseraDesk
 
-Актуально для **v1.9.3** (`d:\Yarik\Antigravity projects\flowdesk`).
+Актуально для **v1.9.4** (`d:\Yarik\Antigravity projects\flowdesk`).
 Настольный пакет утилит для Windows на **Electron + React + TypeScript + Vite**: продуктивность, математика и наука, захват/редактирование скриншотов, автоматизация ввода, AI-обработка текста (Gemini) и песочница плагинов.
 
 ---
@@ -27,7 +27,8 @@ flowdesk/
 │   └── modules/
 │       ├── state.ts                 # Разделяемое состояние окон (mainWindow, toolWindows, previewWindows, notifDataMap, typerState)
 │       ├── windowManager.ts         # Создание главного окна (ограничение по workArea, backgroundThrottling: false), откреплённых окон (openToolWin), ресайз/мини-режим/F11 fullscreen
-│       ├── screenshotManager.ts     # Захват экрана, область выделения (#/screenshot-select), предпросмотр (#/preview, minSize 500×320), передача в ImageEditor
+│       ├── screenshotManager.ts     # Захват экрана, Win32 GDI мультимониторный захват, область выделения (#/screenshot-select), предпросмотр (#/preview, minSize 500×320), таймер задержки (#/screenshot-countdown), передача в ImageEditor
+│       ├── win32Capture.ts          # Нативный Win32 GDI BitBlt/GetDIBits захват виртуального рабочего стола и отключение DWM-анимаций оверлеев (DWMWA_TRANSITIONS_FORCEDISABLED) через ленивый koffi
 │       ├── systemHandlers.ts        # Системный трей (выход через app.quit), диалоги select-file/select-folder, kill-port, буфер обмена/Paint, уведомления, автозапуск, версия из package.json
 │       ├── updater.ts               # Проверка/загрузка/установка обновлений через electron-updater
 │       ├── humanTyper.ts            # Фоновый ввод текста через ленивый robotjs (строгий dead-code gating, WPM, паузы, опечатки, enterMode, защита от гонок)
@@ -58,6 +59,7 @@ flowdesk/
 │   │   ├── calcHelpers.ts           # Безопасное вычисление выражений mathjs (DEG/RAD, DoS-ограничения, форматирование разрядов и каретки)
 │   │   ├── clocks.ts                # Логика таймеров/секундомера по timestamp (clock-accurate)
 │   │   ├── externalUrl.ts           # Проверка безопасных внешних ссылок (http:/https:)
+│   │   ├── gifEncoder.ts            # Лёгкий чистый TS GIF89a-энкодер (RGB555 Median Cut + LZW) для DLC Video to GIF
 │   │   ├── pluginUrl.ts             # Построение и экранирование URL для plugin://
 │   │   ├── reminderStore.ts         # Чтение/валидация напоминаний и лимит до 5 окон уведомлений
 │   │   ├── route.ts                 # Точный разбор location.hash (parseRoute, isPreviewRoute, getPluginIdFromRoute)
@@ -65,16 +67,16 @@ flowdesk/
 │   │   ├── saveFile.ts              # Помощник сохранения файлов
 │   │   ├── sounds.ts                # Локальные стерео WAV-звуки + Web Audio API fallback + защита от наложения при быстрых кликах
 │   │   ├── storage.ts               # Потокобезопасное чтение/запись и валидация localStorage (StrictMode + кросс-оконная синхронизация)
-│   │   └── whatsNew.ts              # Текущая версия CURRENT_VERSION ('1.9.3') и логика показа окна обновлений
+│   │   └── whatsNew.ts              # Текущая версия CURRENT_VERSION ('1.9.4') и логика показа окна обновлений
 │   └── components/
 │       ├── Stopwatch.tsx, MiniTimer.tsx, Calculator.tsx, Tasks.tsx, Notes.tsx, Reminders.tsx, ReminderScheduler.tsx
 │       ├── CommandPalette.tsx, Sidebar.tsx, Library.tsx, Onboarding.tsx, NotificationPopup.tsx, SplashAnimation.tsx, UpdateNotification.tsx, WhatsNewModal.tsx, InfoButton.tsx, DonateModal.tsx, ToolWindowShell.tsx
 │       ├── ScreenshotSelect.tsx, ScreenshotPreview.tsx, ImageEditor.tsx (v1.1.0: Crop, PNG/JPG/WEBP)
 │       ├── ui/                      # Переиспользуемые UI-компоненты: DatePicker.tsx, Dropdown.tsx
 │       ├── Settings.tsx             # Контейнер настроек + tabs: SettingsToolsTab, SettingsInterfaceTab, SettingsHotkeysTab, SettingsSoundTab, SettingsDLCTab (GitHub DLC Store, обои), SettingsDataTab, SettingsAboutTab (выход из секретного режима)
-│       └── dlc/                     # Лениво загружаемые (React.lazy) модули: Graphs, Integrals, Converter, PeriodicTable, Formulas, WorldClock, Numismatics, DevTools, AutoClicker, HumanTyper, SuperHumanizer, CreatorStudio, PluginShell
+│       └── dlc/                     # Лениво загружаемые (React.lazy) модули: Graphs, Integrals, Converter, PeriodicTable, Formulas, WorldClock, Numismatics, DevTools, AutoClicker, HumanTyper, SuperHumanizer, CreatorStudio, VideoToGif, PluginShell
 ├── build/ & public/                 # Иконки приложения (build/icon.ico, build/icon.png, public/icon.png, public/favicon.svg)
-├── tests/                           # 51 тестовый файл Vitest (568 тестов: unit + component + i18n/CSS audit)
+├── tests/                           # 56 тестовых файлов Vitest (597 тестов: unit + component + i18n/CSS audit)
 ├── docs/                            # QA_PLAN.md и HANDOFF_FOR_ANTIGRAVITY.md
 ├── .github/workflows/ci.yml         # CI на windows-latest (Node 22): tsc, test, build, lint
 └── vite.config.ts                   # Конфигурация Vite + React + Electron (manualChunks: vendor-react/ui/math/fabric, preload как CJS)
@@ -153,7 +155,7 @@ flowdesk/
 | --- | --- |
 | `npm run dev` | Запуск Vite + Electron в режиме разработки |
 | `npx tsc -b` | Проверка типов TypeScript (клиент + `electron/` + тесты) |
-| `npm test` | Запуск всех 51 тестового файла (568 тестов) через Vitest (`vitest run`) |
+| `npm test` | Запуск всех 56 тестовых файлов (597 тестов) через Vitest (`vitest run`) |
 | `npm run lint` | Проверка ESLint (`0` ошибок и `0` предупреждений) |
 | `npm run build` | Продакшн-сборка клиента (`dist/`) и основного процесса (`dist-electron/`) |
 | `npm run build:exe` | Сборка и упаковка установщика Windows через `electron-builder` |

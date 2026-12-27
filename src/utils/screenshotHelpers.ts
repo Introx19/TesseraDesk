@@ -36,6 +36,9 @@ export async function stitchDisplayBundle(bundle: ScreenshotDisplayBundle): Prom
     return displays[0].dataUrl;
   }
 
+  ctx.fillStyle = '#0a0a0f';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
   const images = await Promise.all(displays.map((d) => loadTileImage(d.dataUrl)));
   displays.forEach((d, idx) => {
     const dx = Math.round((d.bounds.x - virtualBounds.x) * scale);

@@ -76,6 +76,7 @@ export interface SettingsState {
     humanTyper: boolean;
     superHumanizer: boolean;
     creatorStudio: boolean;
+    videoToGif: boolean;
     wallpaper: boolean;
   };
   pinnedTools: Record<string, boolean>;
@@ -162,6 +163,7 @@ export const defaultSettings: SettingsState = {
     humanTyper: false,
     superHumanizer: false,
     creatorStudio: false,
+    videoToGif: false,
     wallpaper: false,
   },
   pinnedTools: {

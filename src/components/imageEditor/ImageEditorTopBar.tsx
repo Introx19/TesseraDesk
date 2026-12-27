@@ -1,7 +1,7 @@
 import type { RefObject } from 'react';
 import { t, type Lang } from '../../i18n/texts';
 import {
-  Bold, Check, Copy, Download, ImagePlus, Italic,
+  Bold, Check, Copy, Download, ImagePlus, Italic, Keyboard,
   Layers as LayersIcon, Maximize2, Minus, Plus, Underline, X,
 } from 'lucide-react';
 import { clampNumber, FONTS, type ExportFormat } from './imageEditorTypes';
@@ -20,6 +20,8 @@ interface ImageEditorTextBarProps {
   onToggleUnderline: () => void;
   color: string;
   onColorChange: (color: string) => void;
+  onColorPreview?: (color: string) => void;
+  onColorCommit?: () => void;
 }
 
 export function ImageEditorTextBar({
@@ -36,6 +38,8 @@ export function ImageEditorTextBar({
   onToggleUnderline,
   color,
   onColorChange,
+  onColorPreview,
+  onColorCommit,
 }: ImageEditorTextBarProps) {
   const lang = language as Lang;
   const styleButtons = [
@@ -90,7 +94,8 @@ export function ImageEditorTextBar({
       <input
         type="color"
         value={color}
-        onChange={e => onColorChange(e.target.value)}
+        onChange={e => (onColorPreview ?? onColorChange)(e.target.value)}
+        onBlur={() => onColorCommit?.()}
         style={{ width: 26, height: 26, border: 'none', borderRadius: 4, background: 'transparent', cursor: 'pointer' }}
       />
     </div>
@@ -110,13 +115,13 @@ interface ImageEditorTopBarProps {
   onFitToScreen: () => void;
   showLayers: boolean;
   onToggleLayers: () => void;
+  showShortcuts: boolean;
+  onToggleShortcuts: () => void;
   copiedFlash: boolean;
   onCopyToClipboard: () => void;
   exportFormat: ExportFormat;
   onCycleExportFormat: () => void;
   onSaveToDisk: () => void;
-  onMinimize: () => void;
-  onCloseEditor: () => void;
 }
 
 export function ImageEditorTopBar({
@@ -132,19 +137,19 @@ export function ImageEditorTopBar({
   onFitToScreen,
   showLayers,
   onToggleLayers,
+  showShortcuts,
+  onToggleShortcuts,
   copiedFlash,
   onCopyToClipboard,
   exportFormat,
   onCycleExportFormat,
   onSaveToDisk,
-  onMinimize,
-  onCloseEditor,
 }: ImageEditorTopBarProps) {
   const lang = language as Lang;
 
   return (
     <div style={{
-      position: 'sticky', top: 0, zIndex: 500, display: 'flex',
+      position: 'absolute', top: 0, left: 0, right: 0, zIndex: 500, display: 'flex',
       justifyContent: cropReady ? 'space-between' : 'flex-end',
       alignItems: 'center', gap: 8, padding: '10px', pointerEvents: 'none',
     }}>
@@ -241,6 +246,19 @@ export function ImageEditorTopBar({
           <LayersIcon size={16} />
         </button>
         <button
+          type="button"
+          className={`icon-btn ${showShortcuts ? 'active' : ''}`}
+          onClick={onToggleShortcuts}
+          title={t(lang, 'ieShortcutsTitle')}
+          style={{
+            width: 30, height: 30, padding: 0,
+            background: showShortcuts ? 'var(--accent)' : 'transparent',
+            color: showShortcuts ? 'var(--on-accent, #000)' : 'var(--text-muted)',
+          }}
+        >
+          <Keyboard size={16} />
+        </button>
+        <button
           className="icon-btn"
           onClick={onCopyToClipboard}
           title={t(lang, 'editorCopyTitle')}
@@ -265,12 +283,6 @@ export function ImageEditorTopBar({
         </button>
         <button className="icon-btn" onClick={onSaveToDisk} title={t(lang, 'editorSavePngTitle')} style={{ width: 30, height: 30, padding: 0, background: 'transparent', color: 'var(--text-muted)' }}>
           <Download size={16} />
-        </button>
-        <button className="icon-btn" onClick={onMinimize} title={t(lang, 'editorMinimizeTitle')} style={{ width: 30, height: 30, padding: 0, background: 'transparent', color: 'var(--text-muted)' }}>
-          <Minus size={16} />
-        </button>
-        <button className="icon-btn" onClick={onCloseEditor} title={t(lang, 'editorCloseTitle')} style={{ width: 30, height: 30, padding: 0, background: 'transparent', color: 'rgba(255,80,80,0.9)' }}>
-          <X size={16} />
         </button>
       </div>
     </div>

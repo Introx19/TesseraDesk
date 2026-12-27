@@ -3,6 +3,7 @@ import { useSettings, defaultSettings, type SettingsState } from '../../contexts
 import { t, type Lang } from '../../i18n/texts';
 import { useModal } from '../../contexts/ModalContext';
 import DonateModal from '../DonateModal';
+import RoyalSofaBadge from './RoyalSofaBadge';
 import { CURRENT_VERSION } from '../../utils/whatsNew';
 import type { UpdateInfo, UpdateProgress } from '../../types/global';
 
@@ -362,7 +363,7 @@ const SettingsAboutTab: React.FC = () => {
       
       {showAboutModal && (
         <div className="modal-overlay" onClick={() => setShowAboutModal(false)}>
-          <div className="modal-content" style={{ maxWidth: '400px' }} onClick={e => e.stopPropagation()}>
+          <div className="modal-content" style={{ maxWidth: '420px', maxHeight: '85vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
             <h3 style={{ marginTop: 0 }}>{t(language as Lang, 'aboutUsBtn')}</h3>
             <p style={{ color: 'var(--accent)', fontWeight: 'bold' }}>
               {t(language as Lang, 'aboutThanksMsg')}
@@ -372,12 +373,13 @@ const SettingsAboutTab: React.FC = () => {
             <p style={{ fontSize: '0.9em', color: 'var(--text-muted)' }}>{t(language as Lang, 'aboutFeedback')}</p>
             
             <h4 style={{ marginTop: '20px', marginBottom: '10px' }}>🏆 {t(language as Lang, 'hallOfFameTitle')}</h4>
+            <RoyalSofaBadge name="Introx" role="Creator & Lead Tester" />
             <ul style={{ margin: 0, paddingLeft: '20px', color: 'var(--text-muted)' }}>
-              <li>Introx - Creator & Lead Tester</li>
               <li>Antigravity - AI Assistant</li>
               <li>Saharo4ek</li>
               <li>Foxtrot</li>
               <li>Seerbee4</li>
+              <li>Endri0</li>
             </ul>
             
             <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'flex-end' }}>

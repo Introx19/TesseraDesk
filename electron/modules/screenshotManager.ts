@@ -6,6 +6,7 @@ import { appState } from './state';
 import { openToolWin } from './windowManager';
 import { showCustomNotification } from './systemHandlers';
 import { et } from '../i18n';
+import { captureWin32VirtualDesktop, disableDwmTransitions } from './win32Capture';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -13,6 +14,27 @@ let isCapturing = false;
 let delayedCaptureTimer: ReturnType<typeof setTimeout> | null = null;
 let countdownWindow: BrowserWindow | null = null;
 let countdownInterval: ReturnType<typeof setInterval> | null = null;
+
+function instantHideWindow(win: BrowserWindow | null | undefined): void {
+  if (!win || win.isDestroyed()) return;
+  try {
+    win.setOpacity(0);
+  } catch {
+    // ignore
+  }
+  win.hide();
+}
+
+function instantShowWindow(win: BrowserWindow | null | undefined): void {
+  if (!win || win.isDestroyed()) return;
+  try {
+    win.setOpacity(1);
+  } catch {
+    // ignore
+  }
+  win.show();
+  win.focus();
+}
 
 export function cancelDelayedScreenshot(restoreCompactMain = false): void {
   if (delayedCaptureTimer) {
@@ -42,7 +64,7 @@ export function scheduleDelayedScreenshot(
   const safeDelay = Math.max(1, Math.min(30, Math.round(Number(delaySec) || 0)));
 
   if (appState.selectWindow && !appState.selectWindow.isDestroyed()) {
-    appState.selectWindow.hide();
+    instantHideWindow(appState.selectWindow);
   }
   if (appState.isAppCompact) {
     appState.mainWindow?.hide();
@@ -69,6 +91,7 @@ export function scheduleDelayedScreenshot(
     },
   });
 
+  disableDwmTransitions(win);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.setAlwaysOnTop(true, 'screen-saver');
   countdownWindow = win;
@@ -105,11 +128,11 @@ export function scheduleDelayedScreenshot(
     }
     countdownWindow = null;
 
-    // Wait briefly so Windows DWM removes the countdown pill before desktopCapturer grabs the frame
+    // Wait briefly so Windows DWM removes the countdown pill before capture grabs the frame
     delayedCaptureTimer = setTimeout(() => {
       delayedCaptureTimer = null;
       void takeScreenshot(multiMode, allDisplays);
-    }, 90);
+    }, 150);
   }, 1000);
 }
 
@@ -136,6 +159,30 @@ async function captureAllDisplaysBundle() {
     maxPhysH = Math.max(maxPhysH, Math.round(d.size.height * sf));
   }
 
+  const virtualBounds = {
+    x: minX,
+    y: minY,
+    width: Math.max(1, maxX - minX),
+    height: Math.max(1, maxY - minY),
+  };
+
+  if (process.platform === 'win32') {
+    const gdiCapture = captureWin32VirtualDesktop();
+    if (gdiCapture) {
+      return {
+        virtualBounds,
+        displays: [
+          {
+            id: displays[0].id,
+            bounds: virtualBounds,
+            scaleFactor: 1,
+            dataUrl: gdiCapture.dataUrl,
+          },
+        ],
+      };
+    }
+  }
+
   const sources = await desktopCapturer.getSources({
     types: ['screen'],
     thumbnailSize: { width: maxPhysW, height: maxPhysH },
@@ -144,23 +191,27 @@ async function captureAllDisplaysBundle() {
     throw new Error('No screen sources found');
   }
 
-  const tiles = displays.map((d, idx) => {
-    const src = sources.find((s) => s.display_id === d.id.toString()) || sources[idx] || sources[0];
-    return {
-      id: d.id,
-      bounds: d.bounds,
-      scaleFactor: d.scaleFactor || 1,
-      dataUrl: src.thumbnail.toDataURL(),
-    };
-  });
+  const tiles = displays
+    .map((d, idx) => {
+      const src =
+        sources.find((s) => s.display_id === d.id.toString()) ||
+        (sources.length === displays.length ? sources[idx] : undefined);
+      if (!src) return null;
+      return {
+        id: d.id,
+        bounds: d.bounds,
+        scaleFactor: d.scaleFactor || 1,
+        dataUrl: src.thumbnail.toDataURL(),
+      };
+    })
+    .filter((t): t is NonNullable<typeof t> => t !== null);
+
+  if (tiles.length === 0) {
+    throw new Error('No matching screen sources found');
+  }
 
   return {
-    virtualBounds: {
-      x: minX,
-      y: minY,
-      width: Math.max(1, maxX - minX),
-      height: Math.max(1, maxY - minY),
-    },
+    virtualBounds,
     displays: tiles,
   };
 }
@@ -173,7 +224,8 @@ function ensureSelectWindow(bounds: Electron.Rectangle): BrowserWindow {
       width: bounds.width,
       height: bounds.height,
       frame: false,
-      transparent: true,
+      transparent: false,
+      backgroundColor: '#000000',
       alwaysOnTop: true,
       skipTaskbar: true,
       enableLargerThanScreen: true,
@@ -184,6 +236,7 @@ function ensureSelectWindow(bounds: Electron.Rectangle): BrowserWindow {
         contextIsolation: true,
       },
     });
+    disableDwmTransitions(appState.selectWindow);
     appState.selectWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     appState.selectWindow.setAlwaysOnTop(true, 'screen-saver');
     if (process.env.VITE_DEV_SERVER_URL) {
@@ -194,7 +247,7 @@ function ensureSelectWindow(bounds: Electron.Rectangle): BrowserWindow {
     appState.selectWindow.on('close', (e) => {
       if (!appState.isQuitting) {
         e.preventDefault();
-        appState.selectWindow?.hide();
+        instantHideWindow(appState.selectWindow);
         if (appState.isAppCompact && appState.previewWindows.length === 0) appState.mainWindow?.show();
       }
     });
@@ -228,15 +281,13 @@ export async function takeScreenshot(multiMode: boolean = false, allDisplaysOver
           if (!selectWin || selectWin.isDestroyed()) return;
           selectWin.webContents.send('load-screenshot-displays', payload);
           if (!appState.currentFastMode) {
-            selectWin.show();
-            selectWin.focus();
+            instantShowWindow(selectWin);
           }
         });
       } else {
         selectWin.webContents.send('load-screenshot-displays', payload);
         if (!appState.currentFastMode) {
-          selectWin.show();
-          selectWin.focus();
+          instantShowWindow(selectWin);
         }
       }
       return;
@@ -284,13 +335,11 @@ export async function takeScreenshot(multiMode: boolean = false, allDisplaysOver
       selectWin.webContents.once('did-finish-load', () => {
         if (!selectWin || selectWin.isDestroyed()) return;
         selectWin.webContents.send('load-screenshot-data', dataUrl);
-        selectWin.show();
-        selectWin.focus();
+        instantShowWindow(selectWin);
       });
     } else {
       selectWin.webContents.send('load-screenshot-data', dataUrl);
-      selectWin.show();
-      selectWin.focus();
+      instantShowWindow(selectWin);
     }
   } catch (err) {
     console.error('Screenshot failed:', err);
@@ -326,15 +375,27 @@ export function initScreenshotManager() {
     isCapturing = true;
     try {
       if (appState.selectWindow && !appState.selectWindow.isDestroyed() && appState.selectWindow.isVisible()) {
-        appState.selectWindow.hide();
-        await new Promise((r) => setTimeout(r, 80));
+        instantHideWindow(appState.selectWindow);
+        await new Promise((r) => setTimeout(r, 150));
       }
       const bundle = await captureAllDisplaysBundle();
+      const hadSelectWin = Boolean(appState.selectWindow && !appState.selectWindow.isDestroyed());
       const selectWin = ensureSelectWindow(autoCapture ? screen.getPrimaryDisplay().bounds : bundle.virtualBounds);
-      selectWin.webContents.send('load-screenshot-displays', { ...bundle, autoCapture: Boolean(autoCapture) });
-      if (!autoCapture) {
-        selectWin.show();
-        selectWin.focus();
+      const payload = { ...bundle, autoCapture: Boolean(autoCapture) };
+      if (!hadSelectWin) {
+        selectWin.webContents.once('did-finish-load', () => {
+          if (!selectWin || selectWin.isDestroyed()) return;
+          selectWin.webContents.send('load-screenshot-displays', payload);
+          if (!autoCapture) {
+            instantShowWindow(selectWin);
+          }
+        });
+      } else {
+        selectWin.webContents.send('load-screenshot-displays', payload);
+        if (!autoCapture) {
+          await new Promise((r) => setTimeout(r, 50));
+          instantShowWindow(selectWin);
+        }
       }
     } catch (err) {
       console.error('Capture all displays failed:', err);
@@ -344,7 +405,7 @@ export function initScreenshotManager() {
   });
 
   ipcMain.on('cropped-screenshot', (_event, croppedDataUrl: string, multiMode: boolean, action?: 'preview' | 'copy' | 'editor') => {
-    if (appState.selectWindow) appState.selectWindow.hide();
+    instantHideWindow(appState.selectWindow);
     
     if (action === 'copy' || (!action && appState.currentFastMode)) {
       const image = nativeImage.createFromDataURL(croppedDataUrl);
@@ -367,7 +428,11 @@ export function initScreenshotManager() {
       }
       if (appState.isAppCompact && appState.previewWindows.length === 0) appState.mainWindow?.show();
       
-      showCustomNotification(et('screenshotTitle'), et('screenshotSavedClipboard'), croppedDataUrl);
+      if (!action && appState.currentFastMode && appState.mainWindow && !appState.mainWindow.isDestroyed()) {
+        appState.mainWindow.webContents.send('fast-screenshot-done', croppedDataUrl);
+      } else {
+        showCustomNotification(et('screenshotTitle'), et('screenshotSavedClipboard'), croppedDataUrl);
+      }
       return;
     }
 
@@ -448,7 +513,12 @@ export function initScreenshotManager() {
   ipcMain.handle(
     'save-image-file',
     async (event, dataUrl: string, defaultFilename: string, format: 'png' | 'jpeg' | 'webp') => {
-      if (typeof dataUrl !== 'string' || !['png', 'jpeg', 'webp'].includes(format)) {
+      if (
+        typeof dataUrl !== 'string' ||
+        !['png', 'jpeg', 'webp'].includes(format) ||
+        !/^data:image\/(png|jpeg|webp);base64,/i.test(dataUrl) ||
+        dataUrl.length > 25 * 1024 * 1024
+      ) {
         return { saved: false, error: 'Invalid image payload' };
       }
       try {
@@ -467,7 +537,7 @@ export function initScreenshotManager() {
         if (canceled || !filePath) {
           return { saved: false, canceled: true };
         }
-        const base64Data = dataUrl.replace(/^data:image\/\w+;base64,/, '');
+        const base64Data = dataUrl.replace(/^data:image\/(png|jpeg|webp);base64,/i, '');
         const buffer = Buffer.from(base64Data, 'base64');
         await fs.promises.writeFile(filePath, buffer);
         return { saved: true };

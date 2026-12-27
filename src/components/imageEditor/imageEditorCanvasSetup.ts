@@ -9,10 +9,22 @@ import {
   type CanvasSize,
   type DrawMode,
   type EditorStateSnapshot,
+  type Layer,
   type LayeredFabricObject,
   type ResizeState,
   type TextEditorState,
 } from './imageEditorTypes';
+import {
+  applyLayerVisibility,
+  buildSprayPathData,
+  clampObjectMovementToCanvas,
+  constrainShapePoint,
+  createMosaicDataUrl,
+  isLayerEditable,
+  reorderCanvasObjectsByLayers,
+  syncObjectInteractivity,
+  type SprayDot,
+} from './imageEditorLayers';
 
 export function applyZoomToCanvas(
   canvas: fabric.Canvas | null,
@@ -90,12 +102,16 @@ export interface CanvasSetupContext {
   startPos: MutableRefObject<{ x: number; y: number }>;
   activeShape: MutableRefObject<fabric.Object | null>;
   isSprayingRef: MutableRefObject<boolean>;
-  sprayDotsRef: MutableRefObject<fabric.Circle[]>;
+  sprayDotsRef: MutableRefObject<SprayDot[]>;
   cropRectRef: MutableRefObject<fabric.Rect | null>;
   isCroppingRef: MutableRefObject<boolean>;
   isSpaceDownRef: MutableRefObject<boolean>;
   isDraggingRef: MutableRefObject<boolean>;
   lastPosRef: MutableRefObject<{ x: number; y: number }>;
+  layersRef: RefObject<Layer[]>;
+  bgColorRef: MutableRefObject<string>;
+  suppressHistoryRef: MutableRefObject<boolean>;
+  clearHoverShadowRef?: MutableRefObject<() => void>;
   saveHistory: () => void;
   scheduleTimeout: (fn: () => void, delay: number) => ReturnType<typeof setTimeout>;
   onZoomChange: (zoom: number) => void;
@@ -114,6 +130,9 @@ export function insertImageLayer(
     canvasScrollRef: RefObject<HTMLDivElement | null>;
     canvasCenteringRef: RefObject<HTMLDivElement | null>;
     stateRef: RefObject<EditorStateSnapshot>;
+    layersRef: RefObject<Layer[]>;
+    bgColorRef: MutableRefObject<string>;
+    suppressHistoryRef: MutableRefObject<boolean>;
     saveHistory: () => void;
     scheduleTimeout: (fn: () => void, delay: number) => ReturnType<typeof setTimeout>;
     onCanvasSizeChange: (size: CanvasSize) => void;
@@ -128,7 +147,13 @@ export function insertImageLayer(
   fabric.FabricImage.fromURL(src).then((img: fabric.FabricImage) => {
     const canvas = ctx.fabricRef.current;
     if (!canvas) return;
-    setLayerId(img, ctx.stateRef.current.activeLayerId);
+    let targetLayerId = ctx.stateRef.current.activeLayerId;
+    if (!isLayerEditable(ctx.layersRef.current, targetLayerId)) {
+      const editable = [...ctx.layersRef.current].reverse().find(l => isLayerEditable(ctx.layersRef.current, l.id));
+      if (!editable) return;
+      targetLayerId = editable.id;
+    }
+    setLayerId(img, targetLayerId);
 
     const imgW = img.width || 0;
     const imgH = img.height || 0;
@@ -178,8 +203,19 @@ export function insertImageLayer(
     }
 
     const isFirstImage = canvas.getObjects().length === 0;
-    canvas.add(img);
-    canvas.setActiveObject(img);
+    ctx.suppressHistoryRef.current = true;
+    try {
+      canvas.add(img);
+      reorderCanvasObjectsByLayers(canvas, ctx.layersRef.current);
+      applyLayerVisibility(canvas, ctx.layersRef.current, ctx.bgColorRef.current);
+      syncObjectInteractivity(canvas, ctx.stateRef.current.mode, ctx.layersRef.current);
+      if (ctx.stateRef.current.mode === 'select') {
+        canvas.setActiveObject(img);
+      }
+    } finally {
+      ctx.suppressHistoryRef.current = false;
+    }
+    ctx.saveHistory();
 
     if (isFirstImage) {
       const fitImage = () => {
@@ -284,51 +320,73 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
   const isCropOverlay = (obj?: fabric.FabricObject | null) =>
     Boolean(obj && (obj === ctx.cropRectRef.current || (obj as LayeredFabricObject).isCropOverlay));
 
-  canvas.on('object:modified', e => { if (!isCropOverlay(e.target)) ctx.saveHistory(); });
+  canvas.on('object:modified', e => {
+    if (!ctx.suppressHistoryRef.current && !isCropOverlay(e.target)) ctx.saveHistory();
+  });
   canvas.on('object:removed', e => {
-    if (!ctx.isDrawingShape.current && !ctx.isSprayingRef.current && !isCropOverlay(e.target)) {
+    if (!ctx.suppressHistoryRef.current && !ctx.isDrawingShape.current && !ctx.isSprayingRef.current && !isCropOverlay(e.target)) {
       ctx.saveHistory();
     }
   });
   canvas.on('object:added', e => {
-    if (!ctx.isDrawingShape.current && !ctx.isSprayingRef.current && !isCropOverlay(e.target)) {
+    if (
+      !ctx.suppressHistoryRef.current &&
+      !canvas.isDrawingMode &&
+      !ctx.isDrawingShape.current &&
+      !ctx.isSprayingRef.current &&
+      !isCropOverlay(e.target)
+    ) {
       ctx.saveHistory();
     }
   });
   canvas.on('path:created', e => {
-    if (e.path) setLayerId(e.path, ctx.stateRef.current.activeLayerId);
+    if (!e.path) return;
+    setLayerId(e.path, ctx.stateRef.current.activeLayerId);
+    reorderCanvasObjectsByLayers(canvas, ctx.layersRef.current);
+    applyLayerVisibility(canvas, ctx.layersRef.current, ctx.bgColorRef.current);
+    syncObjectInteractivity(canvas, ctx.stateRef.current.mode, ctx.layersRef.current);
+    canvas.requestRenderAll();
+    ctx.saveHistory();
   });
 
   canvas.on('object:moving', e => {
     const obj = e.target;
     if (!obj) return;
     const { w: W, h: H } = ctx.naturalSizeRef.current;
-    const width = obj.getScaledWidth();
-    const height = obj.getScaledHeight();
-    let l = obj.left ?? 0;
-    let topPos = obj.top ?? 0;
-    if (width <= W) {
-      if (l < 0) l = 0;
-      if (l + width > W) l = W - width;
-    }
-    if (height <= H) {
-      if (topPos < 0) topPos = 0;
-      if (topPos + height > H) topPos = H - height;
-    }
-    obj.set({ left: l, top: topPos });
-    obj.setCoords();
+    clampObjectMovementToCanvas(obj, W, H);
   });
+
+  const savedShadows = new WeakMap<fabric.FabricObject, fabric.Shadow | null>();
+  let hoveredObj: fabric.FabricObject | null = null;
+
+  const clearHoverShadow = () => {
+    if (!hoveredObj) return;
+    const prevShadow = savedShadows.get(hoveredObj);
+    hoveredObj.set('shadow', prevShadow ?? undefined);
+    savedShadows.delete(hoveredObj);
+    hoveredObj = null;
+  };
+  if (ctx.clearHoverShadowRef) {
+    ctx.clearHoverShadowRef.current = clearHoverShadow;
+  }
 
   canvas.on('mouse:over', e => {
     const obj = e.target;
     if (!obj || getLayerId(obj) === 'bg' || ctx.stateRef.current.mode !== 'select') return;
+    if (hoveredObj && hoveredObj !== obj) {
+      clearHoverShadow();
+    }
+    if (!savedShadows.has(obj)) {
+      savedShadows.set(obj, (obj.shadow as fabric.Shadow | null | undefined) ?? null);
+    }
+    hoveredObj = obj;
     obj.set('shadow', new fabric.Shadow({ color: 'rgba(59,130,246,0.5)', blur: 16, offsetX: 0, offsetY: 0 }));
     canvas.renderAll();
   });
   canvas.on('mouse:out', e => {
     const obj = e.target;
-    if (!obj || getLayerId(obj) === 'bg' || ctx.stateRef.current.mode !== 'select') return;
-    obj.set('shadow', undefined);
+    if (!obj || obj !== hoveredObj) return;
+    clearHoverShadow();
     canvas.renderAll();
   });
 
@@ -348,15 +406,19 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
     if (!opt.e.ctrlKey) return;
     opt.e.preventDefault();
     opt.e.stopPropagation();
-    let z = canvas.getZoom() * (0.999 ** opt.e.deltaY);
-    z = Math.max(0.05, Math.min(20, z));
-    const { w: nW, h: nH } = ctx.naturalSizeRef.current;
-    canvas.setZoom(z);
-    canvas.setDimensions({ width: Math.round(nW * z), height: Math.round(nH * z) });
-    ctx.onZoomChange(z);
+    const rawZoom = canvas.getZoom() * (0.999 ** opt.e.deltaY);
+    const nextZoom = applyZoomToCanvas(
+      canvas,
+      ctx.naturalSizeRef.current,
+      ctx.canvasScrollRef.current,
+      ctx.canvasCenteringRef.current,
+      rawZoom
+    );
+    ctx.onZoomChange(nextZoom);
   });
 
   canvas.on('mouse:down', o => {
+    clearHoverShadow();
     if (ctx.isSpaceDownRef.current) {
       ctx.isDraggingRef.current = true;
       canvas.selection = false;
@@ -371,23 +433,17 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
     const { w: nW, h: nH } = ctx.naturalSizeRef.current;
 
     if (m === 'pipette') {
-      const mult = nW / (canvas.width || nW);
-      const exportUrl = canvas.toDataURL({ format: 'png', multiplier: mult });
-      const img = new Image();
-      img.src = exportUrl;
-      img.onload = () => {
-        const tmp = document.createElement('canvas');
-        tmp.width = nW;
-        tmp.height = nH;
-        const tc = tmp.getContext('2d');
-        if (!tc) return;
-        tc.drawImage(img, 0, 0);
-        const px = Math.floor(pointer.x);
-        const py = Math.floor(pointer.y);
-        const d = tc.getImageData(px, py, 1, 1).data;
+      const el = canvas.getElement();
+      const rawCtx = el.getContext('2d');
+      if (rawCtx) {
+        const retina = canvas.getRetinaScaling();
+        const vp = o.viewportPoint;
+        const px = clampNumber(Math.floor(vp.x * retina), 0, Math.max(0, el.width - 1), 0);
+        const py = clampNumber(Math.floor(vp.y * retina), 0, Math.max(0, el.height - 1), 0);
+        const d = rawCtx.getImageData(px, py, 1, 1).data;
         ctx.onColorChange('#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join(''));
         ctx.onModeChange('draw');
-      };
+      }
       return;
     }
 
@@ -396,19 +452,24 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
       if (target && target.type !== 'image' && target.type !== 'group') {
         target.set('fill', c);
       } else {
-        canvas.backgroundColor = c;
+        const bgLayer = ctx.layersRef.current.find(l => l.id === 'bg');
+        if (bgLayer && !bgLayer.visible) return;
+        ctx.bgColorRef.current = c;
+        applyLayerVisibility(canvas, ctx.layersRef.current, c);
       }
       canvas.renderAll();
       ctx.saveHistory();
-      ctx.onModeChange('select');
       return;
     }
 
     if (m === 'text') {
+      if (!isLayerEditable(ctx.layersRef.current, al)) return;
       const ts = ctx.textStateRef.current;
       const text = new fabric.IText(t(ctx.languageRef.current as Lang, 'ieDefaultText'), {
         left: pointer.x,
         top: pointer.y,
+        originX: 'left',
+        originY: 'top',
         fill: c,
         fontFamily: ts.textFont,
         fontSize: ts.textSize,
@@ -419,15 +480,24 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
         evented: true,
       });
       setLayerId(text, al);
-      canvas.add(text);
-      canvas.setActiveObject(text);
+      ctx.suppressHistoryRef.current = true;
+      try {
+        canvas.add(text);
+        reorderCanvasObjectsByLayers(canvas, ctx.layersRef.current);
+        applyLayerVisibility(canvas, ctx.layersRef.current, ctx.bgColorRef.current);
+        canvas.setActiveObject(text);
+      } finally {
+        ctx.suppressHistoryRef.current = false;
+      }
       text.enterEditing();
       text.selectAll();
+      ctx.saveHistory();
       ctx.onModeChange('select');
       return;
     }
 
     if (m === 'step') {
+      if (!isLayerEditable(ctx.layersRef.current, al)) return;
       const circ = new fabric.Circle({ radius: 20, fill: c, originX: 'center', originY: 'center' });
       const lbl = new fabric.Text(sc.toString(), {
         fontSize: 22, fill: 'white', originX: 'center', originY: 'center',
@@ -437,7 +507,15 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
         left: pointer.x - 20, top: pointer.y - 20, selectable: false, evented: false,
       });
       setLayerId(grp, al);
-      canvas.add(grp);
+      ctx.suppressHistoryRef.current = true;
+      try {
+        canvas.add(grp);
+        reorderCanvasObjectsByLayers(canvas, ctx.layersRef.current);
+        applyLayerVisibility(canvas, ctx.layersRef.current, ctx.bgColorRef.current);
+      } finally {
+        ctx.suppressHistoryRef.current = false;
+      }
+      ctx.saveHistory();
       ctx.onStepCountIncrement();
       return;
     }
@@ -455,6 +533,7 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
       ctx.startPos.current = { x: sx, y: sy };
       const rect = new fabric.Rect({
         left: sx, top: sy, width: 0, height: 0,
+        originX: 'left', originY: 'top',
         fill: 'rgba(234,179,8,0.08)',
         stroke: '#eab308',
         strokeWidth: 2,
@@ -470,7 +549,37 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
       return;
     }
 
+    if (m === 'blur') {
+      if (!isLayerEditable(ctx.layersRef.current, al)) return;
+      canvas.selection = false;
+      ctx.isDrawingShape.current = true;
+      const sx = clampNumber(pointer.x, 0, nW, 0);
+      const sy = clampNumber(pointer.y, 0, nH, 0);
+      ctx.startPos.current = { x: sx, y: sy };
+      const preview = new fabric.Rect({
+        left: sx,
+        top: sy,
+        width: 0,
+        height: 0,
+        originX: 'left',
+        originY: 'top',
+        fill: 'rgba(59,130,246,0.12)',
+        stroke: '#3b82f6',
+        strokeWidth: 1.5,
+        strokeDashArray: [5, 4],
+        selectable: false,
+        evented: false,
+        excludeFromExport: true,
+      });
+      (preview as LayeredFabricObject).isCropOverlay = true;
+      ctx.activeShape.current = preview;
+      canvas.add(preview);
+      canvas.requestRenderAll();
+      return;
+    }
+
     if (m === 'spray') {
+      if (!isLayerEditable(ctx.layersRef.current, al)) return;
       canvas.selection = false;
       ctx.isSprayingRef.current = true;
       ctx.sprayDotsRef.current = [];
@@ -478,6 +587,7 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
     }
 
     if (['rect', 'roundrect', 'circle', 'triangle', 'diamond', 'pentagon', 'star', 'line', 'arrow'].includes(m)) {
+      if (!isLayerEditable(ctx.layersRef.current, al)) return;
       ctx.isDrawingShape.current = true;
       canvas.selection = false;
       ctx.startPos.current = { x: pointer.x, y: pointer.y };
@@ -505,6 +615,12 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
       const pointer = o.scenePoint;
       if (!pointer) return;
       if (pointer.x < 0 || pointer.x > nW || pointer.y < 0 || pointer.y > nH) return;
+      const ctxTop = canvas.contextTop;
+      const vpt = canvas.viewportTransform;
+      ctxTop.save();
+      if (vpt) ctxTop.transform(vpt[0], vpt[1], vpt[2], vpt[3], vpt[4], vpt[5]);
+      ctxTop.fillStyle = c;
+      ctxTop.globalAlpha = op / 100;
       for (let i = 0; i < 10; i++) {
         const spread = sw * 6;
         const dx = (Math.random() - 0.5) * spread;
@@ -512,23 +628,24 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
         const ex = pointer.x + dx;
         const ey = pointer.y + dy;
         if (ex < 0 || ex > nW || ey < 0 || ey > nH) continue;
-        const dot = new fabric.Circle({
-          left: ex, top: ey, radius: Math.random() * 1.5 + 0.5,
-          fill: c, opacity: op / 100, selectable: false, evented: false,
-        });
-        setLayerId(dot, al);
-        canvas.add(dot);
-        ctx.sprayDotsRef.current.push(dot);
+        const r = Math.random() * 1.5 + 0.5;
+        ctx.sprayDotsRef.current.push({ x: ex, y: ey, r });
+        ctxTop.beginPath();
+        ctxTop.arc(ex, ey, r, 0, Math.PI * 2);
+        ctxTop.fill();
       }
-      canvas.renderAll();
+      ctxTop.restore();
       return;
     }
+
+    const shiftKey = Boolean((o.e as MouseEvent).shiftKey);
 
     if (m === 'crop' && ctx.isCroppingRef.current && ctx.cropRectRef.current) {
       const pointer = o.scenePoint;
       if (!pointer) return;
-      const px = clampNumber(pointer.x, 0, nW, 0);
-      const py = clampNumber(pointer.y, 0, nH, 0);
+      const constrained = constrainShapePoint('crop', ctx.startPos.current.x, ctx.startPos.current.y, pointer.x, pointer.y, shiftKey);
+      const px = clampNumber(constrained.x, 0, nW, 0);
+      const py = clampNumber(constrained.y, 0, nH, 0);
       const left = Math.min(ctx.startPos.current.x, px);
       const top = Math.min(ctx.startPos.current.y, py);
       const width = Math.abs(px - ctx.startPos.current.x);
@@ -539,13 +656,30 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
       return;
     }
 
+    if (m === 'blur' && ctx.isDrawingShape.current && ctx.activeShape.current) {
+      const pointer = o.scenePoint;
+      if (!pointer) return;
+      const constrained = constrainShapePoint('blur', ctx.startPos.current.x, ctx.startPos.current.y, pointer.x, pointer.y, shiftKey);
+      const px = clampNumber(constrained.x, 0, nW, 0);
+      const py = clampNumber(constrained.y, 0, nH, 0);
+      const left = Math.min(ctx.startPos.current.x, px);
+      const top = Math.min(ctx.startPos.current.y, py);
+      const width = Math.abs(px - ctx.startPos.current.x);
+      const height = Math.abs(py - ctx.startPos.current.y);
+      ctx.activeShape.current.set({ left, top, width, height });
+      ctx.activeShape.current.setCoords();
+      canvas.requestRenderAll();
+      return;
+    }
+
     if (!ctx.isDrawingShape.current || !ctx.activeShape.current) return;
     const pointer = o.scenePoint;
     if (!pointer) return;
     const { x: sx, y: sy } = ctx.startPos.current;
+    const constrained = constrainShapePoint(m, sx, sy, pointer.x, pointer.y, shiftKey);
 
     canvas.remove(ctx.activeShape.current);
-    ctx.activeShape.current = createShape(m, sx, sy, pointer.x, pointer.y, c, sw, false, fs, op / 100);
+    ctx.activeShape.current = createShape(m, sx, sy, constrained.x, constrained.y, c, sw, false, fs, op / 100);
     if (ctx.activeShape.current) {
       setLayerId(ctx.activeShape.current, al);
       canvas.add(ctx.activeShape.current);
@@ -579,16 +713,88 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
     }
 
     if (m === 'spray') {
-      if (ctx.sprayDotsRef.current.length > 0) {
-        const grp = new fabric.Group(ctx.sprayDotsRef.current, { selectable: isSelect, evented: isSelect });
-        setLayerId(grp, al);
-        ctx.sprayDotsRef.current.forEach(d => canvas.remove(d));
-        ctx.isSprayingRef.current = false;
-        canvas.add(grp);
-        canvas.renderAll();
-        ctx.sprayDotsRef.current = [];
+      canvas.clearContext(canvas.contextTop);
+      const pathData = buildSprayPathData(ctx.sprayDotsRef.current);
+      ctx.sprayDotsRef.current = [];
+      ctx.isSprayingRef.current = false;
+      if (pathData) {
+        const { color: c, opacityPct: op } = ctx.stateRef.current;
+        const sprayPath = new fabric.Path(pathData, {
+          fill: c,
+          opacity: op / 100,
+          stroke: null,
+          strokeWidth: 0,
+          selectable: isSelect,
+          evented: isSelect,
+        });
+        setLayerId(sprayPath, al);
+        ctx.suppressHistoryRef.current = true;
+        try {
+          canvas.add(sprayPath);
+          reorderCanvasObjectsByLayers(canvas, ctx.layersRef.current);
+          applyLayerVisibility(canvas, ctx.layersRef.current, ctx.bgColorRef.current);
+        } finally {
+          ctx.suppressHistoryRef.current = false;
+        }
+        canvas.requestRenderAll();
+        ctx.saveHistory();
+      }
+      return;
+    }
+
+    if (m === 'blur' && ctx.isDrawingShape.current && ctx.activeShape.current) {
+      const placeholder = ctx.activeShape.current;
+      const left = Math.round(placeholder.left ?? 0);
+      const top = Math.round(placeholder.top ?? 0);
+      const width = Math.round(placeholder.width ?? 0);
+      const height = Math.round(placeholder.height ?? 0);
+      canvas.remove(placeholder);
+      ctx.isDrawingShape.current = false;
+      ctx.activeShape.current = null;
+
+      if (width < 4 || height < 4) {
+        canvas.requestRenderAll();
+        return;
+      }
+
+      canvas.renderAll();
+      const el = canvas.getElement();
+      const zoom = canvas.getZoom() || 1;
+      const retina = canvas.getRetinaScaling() || 1;
+      const factor = zoom * retina;
+      const srcRect = {
+        x: Math.max(0, Math.round(left * factor)),
+        y: Math.max(0, Math.round(top * factor)),
+        w: Math.max(1, Math.round(width * factor)),
+        h: Math.max(1, Math.round(height * factor)),
+      };
+      const blockSize = Math.max(6, Math.round(ctx.stateRef.current.strokeW * 1.8));
+      const dataUrl = createMosaicDataUrl(el, srcRect, width, height, blockSize);
+      if (dataUrl) {
+        fabric.FabricImage.fromURL(dataUrl).then(img => {
+          img.set({
+            left,
+            top,
+            originX: 'left',
+            originY: 'top',
+            selectable: isSelect,
+            evented: isSelect,
+          });
+          setLayerId(img, al);
+          ctx.suppressHistoryRef.current = true;
+          try {
+            canvas.add(img);
+            reorderCanvasObjectsByLayers(canvas, ctx.layersRef.current);
+            applyLayerVisibility(canvas, ctx.layersRef.current, ctx.bgColorRef.current);
+            syncObjectInteractivity(canvas, ctx.stateRef.current.mode, ctx.layersRef.current);
+          } finally {
+            ctx.suppressHistoryRef.current = false;
+          }
+          canvas.requestRenderAll();
+          ctx.saveHistory();
+        }).catch(err => console.error('Mosaic blur failed:', err));
       } else {
-        ctx.isSprayingRef.current = false;
+        canvas.requestRenderAll();
       }
       return;
     }
@@ -597,8 +803,10 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
 
     const placeholder = ctx.activeShape.current;
     const pointer = o.scenePoint || { x: ctx.startPos.current.x, y: ctx.startPos.current.y };
-    const pw = Math.abs(ctx.startPos.current.x - pointer.x);
-    const ph = Math.abs(ctx.startPos.current.y - pointer.y);
+    const shiftKey = Boolean((o.e as MouseEvent).shiftKey);
+    const constrained = constrainShapePoint(m, ctx.startPos.current.x, ctx.startPos.current.y, pointer.x, pointer.y, shiftKey);
+    const pw = Math.abs(ctx.startPos.current.x - constrained.x);
+    const ph = Math.abs(ctx.startPos.current.y - constrained.y);
 
     if (m !== 'line' && m !== 'arrow' && (pw < 5 || ph < 5)) {
       canvas.remove(placeholder);
@@ -608,20 +816,14 @@ export function attachCanvasListeners(ctx: CanvasSetupContext): void {
     }
 
     const targetOpacity = ctx.stateRef.current.opacityPct / 100;
-    placeholder.set({ selectable: isSelect, evented: isSelect, opacity: 0 });
-    canvas.renderAll();
-    const startTime = performance.now();
-    const animate = (time: number) => {
-      const progress = Math.min((time - startTime) / 250, 1);
-      placeholder.set({ opacity: progress * targetOpacity });
-      canvas.renderAll();
-      if (progress < 1) requestAnimationFrame(animate);
-      else ctx.saveHistory();
-    };
-    requestAnimationFrame(animate);
+    placeholder.set({ selectable: isSelect, evented: isSelect, opacity: targetOpacity });
+    reorderCanvasObjectsByLayers(canvas, ctx.layersRef.current);
+    applyLayerVisibility(canvas, ctx.layersRef.current, ctx.bgColorRef.current);
+    syncObjectInteractivity(canvas, ctx.stateRef.current.mode, ctx.layersRef.current);
+    canvas.requestRenderAll();
 
     ctx.isDrawingShape.current = false;
     ctx.activeShape.current = null;
-    ctx.onModeChange('select');
+    ctx.saveHistory();
   });
 }

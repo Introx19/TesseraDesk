@@ -229,6 +229,12 @@ const SettingsDLCTab: React.FC<SettingsDLCTabProps> = ({ onPluginsChange }) => {
       name: 'TesseraDesk Creator Studio',
       desc: t(lang, 'dlcDescCreatorStudio'),
       isInstalled: activeTools.creatorStudio
+    },
+    {
+      id: 'videoToGif',
+      name: t(lang, 'dlc_videoToGif_name'),
+      desc: t(lang, 'dlc_videoToGif_desc'),
+      isInstalled: activeTools.videoToGif
     }
   ];
 

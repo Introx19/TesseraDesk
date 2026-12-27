@@ -1,7 +1,7 @@
 import { t, type Lang } from '../../i18n/texts';
 import {
-  AlignCenter, ArrowDownToLine, ArrowRight, ArrowUpToLine, ChevronRight,
-  Circle, CopyPlus, Crop, Diamond, Eraser, FlipHorizontal2, Hash,
+  AlignCenter, ArrowDownToLine, ArrowRight, ArrowUpToLine,
+  Circle, CopyPlus, Crop, Diamond, Eraser, FlipHorizontal2, Grid3X3, Hash,
   Highlighter, Minus, MousePointer2, PaintBucket, Pen, Pentagon, Pipette,
   Redo2, RotateCw, Square, Star, Trash2, Triangle, Type, Undo2, Wind, X,
 } from 'lucide-react';
@@ -13,10 +13,14 @@ interface ImageEditorLeftBarProps {
   onSelectMode: (mode: DrawMode) => void;
   color: string;
   onColorChange: (color: string) => void;
+  onColorPreview?: (color: string) => void;
+  onColorCommit?: () => void;
   strokeW: number;
   onStrokeWChange: (strokeW: number) => void;
+  onStrokeWCommit?: () => void;
   opacityPct: number;
   onOpacityChange: (opacityPct: number) => void;
+  onOpacityCommit?: () => void;
   fillShapes: boolean;
   onFillShapesChange: (fillShapes: boolean) => void;
   onBringForward: () => void;
@@ -36,10 +40,14 @@ export function ImageEditorLeftBar({
   onSelectMode,
   color,
   onColorChange,
+  onColorPreview,
+  onColorCommit,
   strokeW,
   onStrokeWChange,
+  onStrokeWCommit,
   opacityPct,
   onOpacityChange,
+  onOpacityCommit,
   fillShapes,
   onFillShapesChange,
   onBringForward,
@@ -75,7 +83,15 @@ export function ImageEditorLeftBar({
       label: t(lang, 'groupShapes'),
       tools: [
         { id: 'rect' as DrawMode, icon: <Square size={16} />, title: t(lang, 'toolRect') },
-        { id: 'roundrect' as DrawMode, icon: <ChevronRight size={16} />, title: t(lang, 'toolRoundRect') },
+        {
+          id: 'roundrect' as DrawMode,
+          icon: (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="6" ry="6" />
+            </svg>
+          ),
+          title: t(lang, 'toolRoundRect'),
+        },
         { id: 'circle' as DrawMode, icon: <Circle size={16} />, title: t(lang, 'toolCircle') },
         { id: 'triangle' as DrawMode, icon: <Triangle size={16} />, title: t(lang, 'toolTriangle') },
         { id: 'diamond' as DrawMode, icon: <Diamond size={16} />, title: t(lang, 'toolDiamond') },
@@ -97,6 +113,7 @@ export function ImageEditorLeftBar({
       tools: [
         { id: 'pipette' as DrawMode, icon: <Pipette size={16} />, title: t(lang, 'toolPipette') },
         { id: 'fill' as DrawMode, icon: <PaintBucket size={16} />, title: t(lang, 'toolFill') },
+        { id: 'blur' as DrawMode, icon: <Grid3X3 size={16} />, title: t(lang, 'toolBlur') },
         { id: 'crop' as DrawMode, icon: <Crop size={16} />, title: t(lang, 'ieCrop') },
       ],
     },
@@ -198,6 +215,8 @@ export function ImageEditorLeftBar({
             max={100}
             value={opacityPct}
             onChange={e => onOpacityChange(clampNumber(Number(e.target.value), 10, 100, 100))}
+            onPointerUp={() => onOpacityCommit?.()}
+            onKeyUp={() => onOpacityCommit?.()}
             style={{ width: '100%', accentColor: 'var(--accent)', cursor: 'pointer' }}
           />
         </div>
@@ -211,13 +230,23 @@ export function ImageEditorLeftBar({
             max={80}
             value={strokeW}
             onChange={e => onStrokeWChange(clampNumber(Number(e.target.value), 1, 80, 5))}
+            onPointerUp={() => onStrokeWCommit?.()}
+            onKeyUp={() => onStrokeWCommit?.()}
             style={{ width: '100%', accentColor: 'var(--accent)', cursor: 'pointer' }}
           />
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', marginTop: 6 }}>
-            <div style={{
-              width: Math.min(strokeW, 60), height: Math.min(strokeW, 60), borderRadius: '50%',
-              background: color, opacity: opacityPct / 100, boxShadow: `0 0 6px ${color}66`, transition: 'all 0.1s',
-            }} />
+            {mode === 'eraser' ? (
+              <div style={{
+                width: Math.min(strokeW * 3, 60), height: Math.min(strokeW * 3, 60), borderRadius: '50%',
+                background: 'rgba(239, 68, 68, 0.16)', border: '1.5px dashed var(--text-muted)',
+                boxShadow: 'none', transition: 'all 0.1s',
+              }} />
+            ) : (
+              <div style={{
+                width: Math.min(strokeW, 60), height: Math.min(strokeW, 60), borderRadius: '50%',
+                background: color, opacity: opacityPct / 100, boxShadow: `0 0 6px ${color}66`, transition: 'all 0.1s',
+              }} />
+            )}
           </div>
         </div>
       </div>
@@ -235,7 +264,8 @@ export function ImageEditorLeftBar({
           <input
             type="color"
             value={color}
-            onChange={e => onColorChange(e.target.value)}
+            onChange={e => (onColorPreview ?? onColorChange)(e.target.value)}
+            onBlur={() => onColorCommit?.()}
             style={{ width: '100%', height: 20, border: 'none', borderRadius: 4, background: 'transparent', cursor: 'pointer' }}
           />
         </div>

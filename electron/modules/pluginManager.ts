@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 const crypto = require('node:crypto') as typeof import('node:crypto');
 const AdmZip = require('adm-zip') as typeof import('adm-zip');
 
-const PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
+const LEGACY_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
 MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA184t2UezSrMDAYiwk2Hw
 Ebp5PmNpRSLxoYVp5zCweMgbOAMGGpLUM4wZhnLAYaBPsEKetfI4b2ymdV03VJfZ
 aIKtSLrDUr06H2AEJaCvI9MTB9+G32a4cCYF2+aEwiGFYs2CIneWpSdyGnd41FNw
@@ -22,6 +22,19 @@ pffA0CcJ9ruy7OTfK/tFuIhlvUrazCOl3q433KfiCvRKJgyRu1JV+Dm86yht1EJe
 dQIDAQAB
 -----END PUBLIC KEY-----
 `;
+
+const CURRENT_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAytCUiFsIn/XzfxwwL/xR
+zc6Wq8PNE0J9cR9+TQ9iQ5aZ7gA/Tx1guw/hPX1q6J+HAbVlHn5JuMYj/HML8+Vz
+C5cBX785FWXrElQfd693VBWiFSDfUsy1TDwx/BAZqDbQQFwOpD4Ufgw8bH5QbfVZ
+KydDiSEOVambCVXAFI/FUd++xHgnxDN4M8HfoeSxw2g3bFJuDsXjM3/mwr+PZdKI
+3PR3zBypK3dS1XGeSaA8qA+DJKKAlD7xcDSIYONVJzoB18wDLGv0ycncf0lghikd
+os7n1SqIdLFbFA7rETfUuQrA9O5s+viQZaGCld4CxL2zBKO6xICEKqyoNcaNAETI
+KwIDAQAB
+-----END PUBLIC KEY-----
+`;
+
+export const TRUSTED_PUBLIC_KEYS = [CURRENT_PUBLIC_KEY, LEGACY_PUBLIC_KEY] as const;
 
 export const DLC_CATALOG_URL = 'https://raw.githubusercontent.com/Introx19/Tessera-Desk-dlc/main/catalog.json';
 export const MAX_DLC_BYTES = 25 * 1024 * 1024;
@@ -179,12 +192,14 @@ export function verifyPluginSignature(manifest: Record<string, unknown>, mainFil
     const mainContent = fs.readFileSync(mainFilePath, 'utf-8');
 
     const payload = manifestStr + mainContent;
+    const sigBuf = Buffer.from(sigBase64, 'base64');
 
-    const verify = crypto.createVerify('SHA256');
-    verify.update(payload, 'utf8');
-    verify.end();
-
-    return verify.verify(PUBLIC_KEY, Buffer.from(sigBase64, 'base64'));
+    return TRUSTED_PUBLIC_KEYS.some(pubKey => {
+      const verify = crypto.createVerify('SHA256');
+      verify.update(payload, 'utf8');
+      verify.end();
+      return verify.verify(pubKey, sigBuf);
+    });
   } catch (e) {
     console.error('Failed to verify plugin:', e);
     return false;

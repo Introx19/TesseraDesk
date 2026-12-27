@@ -41,6 +41,7 @@ const Numismatics = lazy(() => import('./components/dlc/Numismatics'));
 const HumanTyper = lazy(() => import('./components/dlc/HumanTyper'));
 const SuperHumanizer = lazy(() => import('./components/dlc/SuperHumanizer'));
 const CreatorStudio = lazy(() => import('./components/dlc/CreatorStudio'));
+const VideoToGif = lazy(() => import('./components/dlc/VideoToGif'));
 const PluginShell = lazy(() => import('./components/dlc/PluginShell'));
 
 type AppDragStyle = CSSProperties & { WebkitAppRegion?: 'drag' | 'no-drag' };
@@ -187,7 +188,7 @@ function App() {
     }
     const dlcKeys = [
       'periodicTable', 'desmos', 'formulas', 'integrals', 'converter',
-      'worldClock', 'devTools', 'autoclicker', 'humanTyper', 'superHumanizer', 'creatorStudio',
+      'worldClock', 'devTools', 'autoclicker', 'humanTyper', 'superHumanizer', 'creatorStudio', 'videoToGif',
     ] as const;
     if ((dlcKeys as readonly string[]).includes(tab)) {
       return !activeTools[tab as (typeof dlcKeys)[number]];
@@ -389,6 +390,7 @@ function App() {
   if (route === 'humanTyper') return <ToolWindowShell><Suspense fallback={null}><HumanTyper /></Suspense></ToolWindowShell>;
   if (route === 'superHumanizer') return <ToolWindowShell><Suspense fallback={null}><SuperHumanizer /></Suspense></ToolWindowShell>;
   if (route === 'creatorStudio') return <ToolWindowShell><Suspense fallback={null}><CreatorStudio onPluginsChange={refreshPlugins} /></Suspense></ToolWindowShell>;
+  if (route === 'videoToGif') return <ToolWindowShell><Suspense fallback={null}><VideoToGif /></Suspense></ToolWindowShell>;
   
   const routePluginId = getPluginIdFromRoute(route);
   if (routePluginId !== null) {
@@ -441,6 +443,7 @@ function App() {
         case 'humanTyper': return <Suspense fallback={null}><HumanTyper /></Suspense>;
         case 'superHumanizer': return <Suspense fallback={null}><SuperHumanizer /></Suspense>;
         case 'creatorStudio': return <Suspense fallback={null}><CreatorStudio onPluginsChange={refreshPlugins} /></Suspense>;
+        case 'videoToGif': return <Suspense fallback={null}><VideoToGif /></Suspense>;
         default: return null;
       }
     };
@@ -816,6 +819,7 @@ function App() {
             {activeTab === 'humanTyper' && <HumanTyper />}
             {activeTab === 'superHumanizer' && <SuperHumanizer />}
             {activeTab === 'creatorStudio' && <CreatorStudio onPluginsChange={refreshPlugins} />}
+            {activeTab === 'videoToGif' && <VideoToGif />}
           </Suspense>
           {activeTab === 'settings' && <Settings onPluginsChange={refreshPlugins} />}
           {activeTab === 'library' && <Library onOpenTool={openToolOption} openPaint={openPaint} takeScreenshot={takeScreenshot} plugins={plugins} />}

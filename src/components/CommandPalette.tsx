@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Search, Timer as TimerIcon, Hourglass, Pin, Calculator as CalculatorIcon, List,
   StickyNote, FlaskConical, LineChart, BookOpen, FunctionSquare, Scale,
-  Globe, Terminal, MousePointerClick, Coins, Keyboard, Sparkles, Code2,
+  Globe, Terminal, MousePointerClick, Coins, Keyboard, Sparkles, Code2, Film,
   Scissors, Palette, LayoutGrid, Settings as SettingsIcon, type LucideIcon
 } from 'lucide-react';
 import { useSettings } from '../contexts/SettingsContext';
@@ -45,6 +45,7 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   humanTyper: Keyboard,
   superHumanizer: Sparkles,
   creatorStudio: Code2,
+  videoToGif: Film,
   screenshot: Scissors,
   paint: Palette,
   library: LayoutGrid,

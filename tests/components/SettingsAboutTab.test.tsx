@@ -61,7 +61,7 @@ describe('SettingsAboutTab', () => {
       configurable: true,
       writable: true,
       value: {
-        getAppVersion: vi.fn().mockResolvedValue('1.9.3'),
+        getAppVersion: vi.fn().mockResolvedValue('1.9.4'),
         onUpdateAvailable: vi.fn(() => () => {}),
         onDownloadProgress: vi.fn(() => () => {}),
         onUpdateDownloaded: vi.fn(() => () => {}),
@@ -134,5 +134,17 @@ describe('SettingsAboutTab', () => {
         },
       });
     });
+  });
+
+  it('renders Introx on the royal red sofa and Endri0 in the Tester Hall of Fame modal', () => {
+    render(<SettingsAboutTab />);
+
+    const aboutBtn = screen.getByRole('button', { name: new RegExp(t('en', 'aboutUsBtn')) });
+    fireEvent.click(aboutBtn);
+
+    const sofaCard = screen.getByTestId('introx-royal-sofa');
+    expect(sofaCard).toBeInTheDocument();
+    expect(sofaCard).toHaveTextContent('Introx');
+    expect(screen.getByText('Endri0')).toBeInTheDocument();
   });
 });

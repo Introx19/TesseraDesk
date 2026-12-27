@@ -1,4 +1,5 @@
 import * as fabric from 'fabric';
+import { VectorEraserBrush } from './imageEditorEraser';
 
 fabric.FabricObject.customProperties = ['layerId'];
 
@@ -6,13 +7,16 @@ export interface HistoryEntry {
   json: string;
   w: number;
   h: number;
+  layers: Layer[];
+  activeLayerId: string;
+  bgColor: string;
 }
 
 export type DrawMode =
   | 'select' | 'draw' | 'marker' | 'spray' | 'chalk' | 'eraser'
   | 'rect' | 'roundrect' | 'circle' | 'triangle' | 'diamond' | 'pentagon' | 'star'
   | 'line' | 'arrow'
-  | 'text' | 'step' | 'pipette' | 'fill' | 'crop';
+  | 'text' | 'step' | 'pipette' | 'fill' | 'blur' | 'crop';
 
 export type ExportFormat = 'png' | 'jpeg' | 'webp';
 
@@ -20,6 +24,7 @@ export interface Layer {
   id: string;
   name: string;
   visible: boolean;
+  locked?: boolean;
 }
 
 export interface CanvasSize {
@@ -131,6 +136,8 @@ export function createShape(
     strokeWidth: sw,
     fill: fillShapes ? c : 'transparent',
     opacity,
+    originX: 'left' as const,
+    originY: 'top' as const,
     selectable: isSelect,
     evented: isSelect,
   };
@@ -187,8 +194,24 @@ export function createFreeDrawingBrush(
   mode: DrawMode,
   color: string,
   strokeW: number,
-  opacityPct: number
+  opacityPct: number,
+  options?: {
+    getActiveLayerId?: () => string;
+    onErased?: () => void;
+    isLayerLocked?: (layerId: string) => boolean;
+  }
 ): fabric.PencilBrush {
+  if (mode === 'eraser') {
+    const eraser = new VectorEraserBrush(
+      canvas,
+      options?.getActiveLayerId ?? (() => 'layer-1'),
+      options?.onErased ?? (() => {}),
+      options?.isLayerLocked
+    );
+    eraser.width = strokeW * 3;
+    return eraser;
+  }
+
   const brush = new fabric.PencilBrush(canvas);
   const alphaHex = Math.round((opacityPct / 100) * 255).toString(16).padStart(2, '0');
   const colorWithAlpha = /^#[0-9a-f]{6}$/i.test(color) && opacityPct < 100 ? color + alphaHex : color;
@@ -197,15 +220,13 @@ export function createFreeDrawingBrush(
       brush.color = /^#[0-9a-f]{6}$/i.test(color) ? color + '88' : color;
       brush.width = strokeW * 3;
       break;
-    case 'chalk':
+    case 'chalk': {
       brush.color = colorWithAlpha;
       brush.width = strokeW;
-      brush.shadow = new fabric.Shadow({ color: color + '55', blur: strokeW * 3, offsetX: 1, offsetY: 1 });
+      const shadowColor = /^#[0-9a-f]{6}$/i.test(color) ? color + '55' : 'rgba(0,0,0,0.25)';
+      brush.shadow = new fabric.Shadow({ color: shadowColor, blur: strokeW * 3, offsetX: 1, offsetY: 1 });
       break;
-    case 'eraser':
-      brush.color = 'white';
-      brush.width = strokeW * 3;
-      break;
+    }
     default:
       brush.color = colorWithAlpha;
       brush.width = strokeW;

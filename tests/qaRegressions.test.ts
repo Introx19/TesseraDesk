@@ -62,7 +62,7 @@ describe('QA Regression Suite', () => {
         discordWebhookUrl: 'https://discord.com/api/webhooks/secret',
       })
     );
-    const backup = createBackup(localStorage, '1.9.3');
+    const backup = createBackup(localStorage, '1.9.4');
     expect(backup.data['numismatics-active-preset']).toBe('preset-1');
     const savedSettings = JSON.parse(backup.data['tesseradesk-settings']);
     expect(savedSettings.language).toBe('en');

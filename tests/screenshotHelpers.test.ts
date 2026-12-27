@@ -62,12 +62,18 @@ describe('screenshotHelpers', () => {
     expect(targetCtx.imageSmoothingEnabled).toBe(true);
   });
 
-  it('stitchDisplayBundle draws each display tile into virtual canvas bounds', async () => {
+  it('stitchDisplayBundle fills dead zones with #0a0a0f and draws each display tile into virtual canvas bounds', async () => {
     const drawImage = vi.fn();
-    const toDataURL = vi.fn(() => 'data:image/png;base64,stitched');
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    const fillRect = vi.fn();
+    const mockCtx = {
+      fillStyle: '',
+      fillRect,
       drawImage,
-    } as unknown as CanvasRenderingContext2D);
+    };
+    const toDataURL = vi.fn(() => 'data:image/png;base64,stitched');
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      mockCtx as unknown as CanvasRenderingContext2D
+    );
     vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(toDataURL);
 
     class MockImg {
@@ -88,6 +94,8 @@ describe('screenshotHelpers', () => {
     });
 
     expect(out).toBe('data:image/png;base64,stitched');
+    expect(mockCtx.fillStyle).toBe('#0a0a0f');
+    expect(fillRect).toHaveBeenCalledWith(0, 0, 3840, 1080);
     expect(drawImage).toHaveBeenCalledTimes(2);
     expect(drawImage).toHaveBeenNthCalledWith(1, expect.anything(), 0, 0, 1920, 1080);
     expect(drawImage).toHaveBeenNthCalledWith(2, expect.anything(), 1920, 0, 1920, 1080);

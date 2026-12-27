@@ -25,32 +25,34 @@ This file contains the core architecture rules, known bugs, and constraints for 
 - **Workaround**: Instead, set `document.body.style.opacity = '0'` and `document.body.style.pointerEvents = 'none'` in React.
 - **Resizing**: Before opening the EyeDropper, the window must be expanded to full screen so the picker can select anywhere on the screen. Use synchronous IPC: `window.electronAPI.expandForPicker()` (using `ipcRenderer.sendSync`) so the JavaScript execution thread blocks and preserves the user gesture context.
 
-### B. Auto-Updater & GitHub Releases (СТРОГОЕ ПРАВИЛО - НИКАКИХ ПРОБЕЛОВ И ТОЧЕК)
-- **Constraint**: Для `electron-updater` **категорически нельзя** использовать файлы с пробелами в названии при загрузке релизов на GitHub.
-- **Rule**: GitHub заменяет пробелы на точки (`TesseraDesk.Setup.1.8.0.exe`), а `electron-builder` в файле `latest.yml` прописывает дефисы (`TesseraDesk-Setup-1.8.0.exe`). Из-за этого несовпадения ломается система автообновления (404 ошибка).
-- **Workaround**: ВСЕГДА проверяй, что загружаемый `.exe` файл и его `.blockmap` имеют название с дефисами (например, `TesseraDesk-Setup-1.8.0.exe`, `TesseraDesk-Setup-1.8.0.exe.blockmap`) во время загрузки на GitHub (параметр `?name=...` в API). Имя файла должно ТОЧНО соответствовать полю `path`/`url` в манифесте `latest.yml`.
+### B. Auto-Updater & GitHub Releases (STRICT RULE - NO SPACES OR DOTS IN ASSET FILENAMES)
+- **Constraint**: `electron-updater` **must never** receive release files with spaces in their filenames when uploaded to GitHub.
+- **Rule**: GitHub replaces spaces with dots (`TesseraDesk.Setup.1.8.0.exe`), whereas `electron-builder` writes hyphens into `latest.yml` (`TesseraDesk-Setup-1.8.0.exe`). That mismatch breaks auto-updates with a `404` error.
+- **Workaround**: ALWAYS ensure uploaded `.exe` and `.blockmap` files use hyphenated names (for example, `TesseraDesk-Setup-1.8.0.exe`, `TesseraDesk-Setup-1.8.0.exe.blockmap`) when uploading to GitHub via the `?name=...` API query parameter. Uploaded filenames must EXACTLY match the `path`/`url` fields in `latest.yml`.
 
 ### C. Windows Taskbar Icon & electron-builder
-- **Constraint**: Если мы меняем иконку приложения (`icon.png`), нужно убедиться, что `electron-builder` перегенерировал `.ico` файл.
-- **Rule**: Свежий `.ico` файл всегда автоматически генерируется и ложится в скрытую папку `release/.icon-ico/`.
-- **Workaround**: Его нужно вручную скопировать в папку `build/icon.ico` перед финальной сборкой, чтобы у собранного `.exe` файла и в таскбаре Windows была правильная новая иконка. (И `"icon": "build/icon.ico"` в `package.json`).
+- **Constraint**: Whenever the application icon (`icon.png`) is updated, verify that `electron-builder` regenerated the `.ico` file.
+- **Rule**: The freshly generated `.ico` file is placed in the hidden `release/.icon-ico/` folder.
+- **Workaround**: Copy it to `build/icon.ico` before the final build so the packaged `.exe` and Windows taskbar display the new icon (with `"icon": "build/icon.ico"` in `package.json`).
 
-### D. Списки во Flexbox (UI/CSS)
-- **Constraint**: Когда создаешь списки внутри flex-контейнера с прокруткой (`overflow-y: auto`), они могут сплющиваться.
-- **Rule**: Обязательно задавай родительскому контейнеру `flex: 1` и `min-height: 0`, а самим дочерним элементам списка — `flex-shrink: 0`. Иначе при добавлении новых элементов они будут ломаться по высоте вместо появления скролла.
+### D. Scrollable Lists inside Flexbox (UI/CSS)
+- **Constraint**: Scrollable lists (`overflow-y: auto`) placed inside a flex container can collapse or squish vertically.
+- **Rule**: Always give the scrolling parent container `flex: 1` and `min-height: 0`, and set `flex-shrink: 0` on list items so items scroll cleanly instead of collapsing when new entries are added.
 
-### D. Global Shortcuts
+### E. Global Shortcuts
 - **Constraint**: Global shortcuts block those keys across the entire OS.
 - **Rule**: Only register shortcuts that the user explicitly activated in Settings. Re-register them when `SettingsContext` updates via `window.electronAPI.updateShortcuts()`. Always unregister them when disabling shortcuts.
 
-### E. Бэкенд и main.ts (Распределение логики)
-- **Constraint**: Файл `main.ts` не должен превращаться в свалку кода.
-- **Rule**: НИКОГДА не напихивай все новые фичи и IPC обработчики напрямую в `main.ts`! Вся логика должна быть вынесена в отдельные сервисы в `electron/modules/` (например, `windowManager.ts`, `pluginManager.ts`, `screenshotManager.ts`). `main.ts` должен оставаться тонким слоем оркестрации (app.whenReady и импорт модулей).
+### F. Backend & `main.ts` Modularization
+- **Constraint**: `electron/main.ts` must not turn into a monolith of unrelated handlers.
+- **Rule**: NEVER dump feature logic and IPC handlers directly into `main.ts`. Keep all domain logic in dedicated modules under `electron/modules/` (e.g., `windowManager.ts`, `pluginManager.ts`, `screenshotManager.ts`). `main.ts` must remain a thin orchestration layer (`app.whenReady` and module initialization).
 
-## 4. How to add new DLC / Features
+### G. GitHub Release Notes Formatting
+- **Rule**: Every GitHub Release description must strictly follow `.agents/rules/github_release_notes.md`: minimalist style (zero emojis or flag icons), English section first followed by `---` and a 1-to-1 Russian section, release title `TesseraDesk vX.Y.Z`, `Installation Notes` / `Установка` sections (no manual `Assets` block), and a control-character check before sending to the GitHub API.
+
+## 4. How to Add New DLC / Features
 1. Create a `.tsx` file in `src/components/dlc/`.
 2. Add the toggle state to `SettingsState` in `SettingsContext.tsx`.
 3. Add translations in `src/i18n/texts.ts`.
 4. Register the UI in `App.tsx` conditionally rendering based on `settings[featureName]`.
-
-- Обязательно для каждой новой функции надо сразу делать английскую локализацию и совместимость со всеми темами.
+5. Every new feature must include complete English and Russian localizations and support all app themes from day one.

@@ -449,6 +449,22 @@ body {
   color: white;
 }
 
+.action-btn:disabled,
+.btn:disabled,
+.icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+  filter: grayscale(0.3);
+}
+
+.action-btn:disabled:hover,
+.btn:disabled:hover,
+.icon-btn:disabled:hover {
+  transform: none;
+  filter: grayscale(0.3);
+}
+
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent);

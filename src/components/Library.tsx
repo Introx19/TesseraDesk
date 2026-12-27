@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useSettings, type LibraryFolder } from '../contexts/SettingsContext';
 import { t, type Lang } from '../i18n/texts';
 import {
-  Code, Timer as TimerIcon, Hourglass, Pin, Calculator as CalculatorIcon, List,
+  Code, Film, Timer as TimerIcon, Hourglass, Pin, Calculator as CalculatorIcon, List,
   StickyNote, FlaskConical, LineChart, BookOpen, FunctionSquare, Scale,
   Globe, Terminal, MousePointerClick, Coins, LayoutGrid, Palette, Scissors, Keyboard, Sparkles, RefreshCcw, FolderPlus, X, Edit2, Trash2, Search,
   type LucideIcon
@@ -52,6 +52,7 @@ const ICONS: Record<string, LucideIcon> = {
   humanTyper: Keyboard,
   superHumanizer: Sparkles,
   creatorStudio: Code,
+  videoToGif: Film,
   screenshot: Scissors,
   paint: Palette,
 };
@@ -75,6 +76,7 @@ const TOOL_NAME_KEYS: Partial<Record<string, TranslationKey>> = {
   humanTyper: 'htTitle',
   superHumanizer: 'shTitle',
   creatorStudio: 'creatorStudio',
+  videoToGif: 'dlc_videoToGif_name',
   screenshot: 'screenshot',
   paint: 'paint',
 };
